@@ -19,9 +19,9 @@ const COLOR_PRESETS = [
 export function TemplateCustomizer() {
   const {
     userInput,
-    setUserInput,
+    setAvatarUrl,
     analysisResult,
-    setAnalysisResult,
+    partialAnalysisResult,
     templateOptions,
     setTemplateOptions,
     showPageBreakGuide,
@@ -48,35 +48,22 @@ export function TemplateCustomizer() {
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!file.type.startsWith("image/") && !/\.(png|jpe?g|webp|jfif|bmp)$/i.test(file.name)) {
+      alert("照片仅支持 JPG、PNG、WebP 或 BMP 图片格式");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert("照片文件不能超过 5MB，请压缩后重试");
+      e.target.value = "";
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (event) => {
       const base64 = event.target?.result as string;
       if (base64) {
-        setUserInput({ avatarUrl: base64 });
-        if (analysisResult?.finalResume) {
-          setAnalysisResult({
-            ...analysisResult,
-            finalResume: {
-              ...analysisResult.finalResume,
-              personalInfo: {
-                ...(analysisResult.finalResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                avatarUrl: base64,
-              },
-            },
-            ...(analysisResult.englishResume
-              ? {
-                  englishResume: {
-                    ...analysisResult.englishResume,
-                    personalInfo: {
-                      ...(analysisResult.englishResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                      avatarUrl: base64,
-                    },
-                  },
-                }
-              : {}),
-          });
-        }
+        setAvatarUrl(base64);
       }
     };
     reader.readAsDataURL(file);
@@ -84,36 +71,16 @@ export function TemplateCustomizer() {
   };
 
   const handleRemoveAvatar = () => {
-    setUserInput({ avatarUrl: "" });
-    if (analysisResult?.finalResume) {
-      setAnalysisResult({
-        ...analysisResult,
-        finalResume: {
-          ...analysisResult.finalResume,
-          personalInfo: {
-            ...(analysisResult.finalResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-            avatarUrl: "",
-          },
-        },
-        ...(analysisResult.englishResume
-          ? {
-              englishResume: {
-                ...analysisResult.englishResume,
-                personalInfo: {
-                  ...(analysisResult.englishResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                  avatarUrl: "",
-                },
-              },
-            }
-          : {}),
-      });
-    }
+    setAvatarUrl("");
     if (avatarInputRef.current) {
       avatarInputRef.current.value = "";
     }
   };
 
-  const avatarUrl = userInput.avatarUrl || analysisResult?.finalResume?.personalInfo?.avatarUrl || "";
+  const avatarUrl =
+    userInput.avatarUrl ||
+    (analysisResult || partialAnalysisResult)?.finalResume?.personalInfo?.avatarUrl ||
+    "";
 
   return (
     <Card className="mb-6 border-blue-100 bg-gradient-to-r from-blue-50/50 via-indigo-50/30 to-white shadow-xs">

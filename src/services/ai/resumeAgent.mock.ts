@@ -1,12 +1,14 @@
 import { delay } from "@/lib/utils";
-import { updateFinalResumeWithOptimizedItems } from "@/lib/ai/prompts";
+import { normalizeFollowUpQuestions, updateFinalResumeWithOptimizedItems } from "@/lib/ai/prompts";
 import type {
   AnalysisResult,
+  FinalResume,
   OptimizeStyle,
   UserInput,
 } from "@/types/resume";
 import { getCompanyTypeOption, isForeignCompany } from "@/lib/company-config";
 import { getOrBuildEnglishResume } from "@/lib/english-resume-builder";
+import { parseResumeFromText } from "@/lib/resume-parser";
 
 const STYLE_LABELS: Record<OptimizeStyle, string> = {
   concise: "标准精炼 (STAR法则)",
@@ -204,7 +206,7 @@ export function buildMatchItems(): AnalysisResult["matchItems"] {
 }
 
 export function buildFollowUpQuestions(): AnalysisResult["followUpQuestions"] {
-  return [
+  return normalizeFollowUpQuestions([
     {
       id: "fu-1",
       question: "能否详细描述 Enterprise AI 助手从 POC 到规模化上线的完整流程？包括与算法、工程团队的具体协作模式，遇到的挑战及解决方案。",
@@ -243,9 +245,9 @@ export function buildFollowUpQuestions(): AnalysisResult["followUpQuestions"] {
       purpose: "挖掘跨团队协作细节",
       userAnswer: "",
       presetBullet: "建立原型 POC 快速验证机制解决技术与产品分歧，推动团队达成可行性与体验闭环平衡，保障项目 100% 按期高质量交付。",
-      generatedBullet: "建立原型 POC 快速验证机制解决技术与产品分歧，推动团队达成可行性与体验闭环平衡，保障项目 100% 按期高质量交付。",
+      generatedBullet: "",
     },
-  ];
+  ]);
 }
 
 const ZHANG_MING_BULLETS = [
@@ -267,7 +269,7 @@ const ZHANG_MING_BULLETS = [
   {
     id: "opt-4",
     section: "工作经历",
-    before: "建立 AI 效果评测基准体系 (Benchmarking)，收集 1000+ 真实反馈轮次，推动产品月活跃用户突破 50 万。",
+    before: "建立 AI 效果评测基准体系（Benchmarking），收集 1000+ 真实反馈轮次，推动产品月活跃用户突破 50 万。",
   },
   {
     id: "opt-5",
@@ -399,6 +401,12 @@ export function buildOptimizedItems(
   // Default: concise (标准精炼 STAR法则)
   return [
     {
+      ...ZHANG_MING_BULLETS[0],
+      after: "3年 AI 智能体与 ToB SaaS 产品经理经验，专注大模型应用从 0 到 1 商业化闭环。精通 Prompt 工程、Agent 工作流与 RAG 检索增强架构，主导企业级 AI 产品规模化落地并驱动核心产品月活突破 50 万。",
+      reason: "精炼职业摘要核心定位，将技术栈与 50 万月活商业成果前置，契合目标岗位高匹配筛选标准。",
+      riskWarning: "确保核心技术栈（Prompt/Agent/RAG）与月活口径可在面试首轮自我介绍中清晰展开。",
+    },
+    {
       ...ZHANG_MING_BULLETS[1],
       after: "负责企业级 AI 助手从 0 到 1 的产品规划与落地，聚焦智能问答、文档分析与客服自动化三个核心场景。通过深入调研 20+ B端客户业务痛点，明确 MVP 功能边界，并协同算法团队完成多轮 Prompt 调优，在 3 个月内实现 POC 到生产环境的全量上线。",
       reason: "原表述仅为概括性陈述，缺少 STAR 要素。通过补充情境（B端客户调研）、任务（明确 MVP 边界）、行动（协同算法团队调优）和结果（3个月内 POC 到生产上线），更清晰地展示产品落地全流程。",
@@ -435,91 +443,173 @@ export function buildOptimizedItems(
   ];
 }
 
+function isBuiltInExampleResume(originalResume?: string): boolean {
+  const text = (originalResume || "").trim();
+  if (!text) return true;
+  return text.includes("Enterprise AI 助手") && text.includes("AI 智能文档协同助手");
+}
+
+function buildCustomResumeAndItems(
+  input: UserInput,
+  style: OptimizeStyle = "concise"
+): { baseResume: FinalResume; optimizedItems: AnalysisResult["optimizedItems"] } {
+  const parsed = parseResumeFromText(input.originalResume);
+  const baseResume: FinalResume = {
+    ...parsed.finalResume,
+    personalInfo: {
+      ...parsed.finalResume.personalInfo,
+      avatarUrl: input.avatarUrl || parsed.finalResume.personalInfo.avatarUrl || undefined,
+    },
+    jobIntent:
+      parsed.finalResume.jobIntent ||
+      [input.targetRole, input.industry].filter((s) => s?.trim()).join(" | "),
+  };
+
+  // Preserve unstructured text if heuristic section parser found no experience blocks
+  if (baseResume.workExperience.length === 0 && baseResume.projectExperience.length === 0) {
+    const fallbackLines = (input.originalResume || "")
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^[•*·\-▌\d.、\s]+/, "").trim())
+      .filter((l) => l.length >= 10 && !l.includes("@"))
+      .slice(0, 6);
+    if (fallbackLines.length > 0) {
+      baseResume.workExperience = [
+        {
+          company: "原简历核心经历",
+          role: input.targetRole || "核心岗位",
+          period: "",
+          bullets: fallbackLines,
+        },
+      ];
+    }
+  }
+
+  const stylePrefix =
+    style === "leadership"
+      ? "主导推进"
+      : style === "data-driven"
+        ? "以数据指标驱动"
+        : style === "jd-matched"
+          ? `围绕${input.targetRole || "目标岗位"}核心职责，`
+          : style === "reduce-exaggeration"
+            ? "务实参与并跟进"
+            : "基于 STAR 法则推进";
+
+  const optimizedItems: AnalysisResult["optimizedItems"] = [];
+  if (baseResume.summary.trim()) {
+    optimizedItems.push({
+      id: "opt-1",
+      section: "职业摘要",
+      before: baseResume.summary,
+      after: `${baseResume.summary.replace(/[。.；;]+$/, "")}；聚焦「${input.targetRole || "目标岗位"}」核心场景交付可验证业务价值。`,
+      reason: `【离线 Mock 演示】按「${STYLE_LABELS[style]}」强化职业摘要与目标岗位对齐度（连接真实 API Key 可获深度定制改写）。`,
+      riskWarning: "请核对摘要与过往真实职责范围一致。",
+    });
+  }
+
+  const candidateBullets: Array<{ section: string; bullet: string }> = [
+    ...baseResume.workExperience.flatMap((w) => w.bullets.map((bullet) => ({ section: "工作经历", bullet }))),
+    ...baseResume.projectExperience.flatMap((p) => p.bullets.map((bullet) => ({ section: "项目经历", bullet }))),
+  ];
+
+  for (const entry of candidateBullets) {
+    if (optimizedItems.length >= 5) break;
+    const clean = entry.bullet.trim();
+    if (!clean || optimizedItems.some((item) => item.before === clean)) continue;
+    const stripped = clean.replace(/[。.；;]+$/, "");
+    const after =
+      style === "reduce-exaggeration"
+        ? `${stripped}，明确个人职责边界与实际交付产出。`
+        : `${stylePrefix}${stripped}，形成标准化闭环并沉淀可量化业务成果。`;
+    optimizedItems.push({
+      id: `opt-${optimizedItems.length + 1}`,
+      section: entry.section,
+      before: clean,
+      after,
+      reason: `【离线 Mock 演示】按「${STYLE_LABELS[style]}」补齐行动与结果闭环结构。`,
+      riskWarning: "离线演示仅作结构示范，投递前请替换为您的真实业务指标或配置 API Key 使用大模型精修。",
+    });
+  }
+
+  if (optimizedItems.length === 0) {
+    return { baseResume, optimizedItems: buildOptimizedItems(style) };
+  }
+
+  return { baseResume, optimizedItems };
+}
+
 export function buildFinalResume(input: UserInput): AnalysisResult["finalResume"] {
+  if (!isBuiltInExampleResume(input.originalResume)) {
+    return buildCustomResumeAndItems(input).baseResume;
+  }
+
+  const parsedIdentity = parseResumeFromText(input.originalResume).finalResume.personalInfo;
   return {
     personalInfo: {
-      name: "张明",
-      email: "zhangming@email.com",
-      phone: "138****5678",
-      location: "上海",
+      name: parsedIdentity.name || "张明",
+      email: parsedIdentity.email || "zhangming_demo@example.com",
+      phone: parsedIdentity.phone || "138-0013-8000",
+      location: parsedIdentity.location || "北京",
+      avatarUrl: input.avatarUrl || undefined,
     },
-    jobIntent: `${input.targetRole} | ${input.industry}`,
-    summary:
-      "3.5年 ToB SaaS 产品经理，深耕 ERP/WMS 及经营数据报表领域，服务 50+ 企业客户。具备从 0 到 1 搭建数据产品与智能化功能（智能补货策略）的完整经验，近期系统学习 LLM 应用与 Prompt 设计，独立完成内部文档问答 Demo，正将数据驱动的产品方法论延伸至 AI 产品场景。",
+    jobIntent: [input.targetRole || "AI 产品经理", input.industry || "企业服务 / SaaS"].filter(Boolean).join(" | "),
+    summary: ZHANG_MING_BULLETS[0].before,
     coreSkills: [
-      "AI 产品规划与场景落地",
-      "ToB 需求分析与业务流程抽象",
-      "数据驱动决策与效果评估",
-      "跨团队（研发/算法/实施）协作交付",
-      "ERP/WMS/SaaS 产品全周期管理",
+      "大模型应用设计（Prompt 工程、Agent 工作流、RAG）",
+      "用户需求挖掘与 B 端场景落地",
+      "数据驱动迭代与 A/B 测试体系",
+      "跨团队（算法/工程/业务）敏捷协同",
     ],
     workExperience: [
       {
-        company: "某 SaaS 公司",
-        role: "产品经理",
-        period: "2021.06 - 至今",
+        company: "某知名科技公司",
+        role: "AI 产品经理",
+        period: "2023.03 - 至今",
         bullets: [
-          "负责 WMS 仓储管理系统核心模块（入库/出库/盘点/补货）产品规划与迭代，覆盖 50+ 企业客户的 SaaS 标准化交付",
-          "主导库存盘点流程重构（移动端扫码 + 差异自动核对），单次盘点耗时从 4h 降至 2.4h，效率提升 40%",
-          "从 0 到 1 设计经营数据报表平台，支持 20+ 自定义模板，月活 200+，报表生成效率提升 60%",
-          "协调研发、测试、实施团队，按时交付 3 个 Major 版本，零重大生产事故",
+          ZHANG_MING_BULLETS[1].before,
+          ZHANG_MING_BULLETS[2].before,
+          ZHANG_MING_BULLETS[3].before,
         ],
       },
       {
-        company: "某软件公司",
-        role: "产品助理",
-        period: "2020.07 - 2021.05",
+        company: "某 SaaS 企业",
+        role: "产品经理",
+        period: "2021.07 - 2023.02",
         bullets: [
-          "参与 ERP 采购模块需求调研与原型设计，输出 15+ PRD 文档",
-          "跟进开发进度与 UAT 测试，推动订单审批流程优化，审批周期缩短 30%",
-          "建立客户反馈收集机制，月均处理 40+ 需求工单",
+          ZHANG_MING_BULLETS[4].before,
+          "梳理用户核心使用路径，优化交互细节，使用户首周留存率提升 18%。",
         ],
       },
     ],
     projectExperience: [
       {
-        name: "内部文档问答 Demo",
-        role: "独立开发者",
-        period: "2024.10 - 2024.12",
+        name: "AI 智能文档协同助手",
+        role: "项目负责人",
+        period: "2023.09 - 2024.01",
         bullets: [
-          "基于 LangChain + 向量检索 + GPT 构建 RAG 文档问答系统，支持产品文档语义搜索",
-          "设计 Prompt 模板与检索策略，问答准确率达 85%",
-          "验证 RAG 方案在企业知识库场景的可行性，为后续 AI 功能规划提供参考",
-        ],
-      },
-      {
-        name: "WMS 智能补货",
-        role: "产品经理",
-        period: "2023.01 - 2023.09",
-        bullets: [
-          "设计基于历史销售与季节性波动的智能补货策略（规则引擎 + 安全库存模型）",
-          "经 3 个月 A/B 验证后全量上线，缺货率从 12% 降至 9%",
-          "建立补货效果监控看板，支持策略参数动态调优",
+          "针对多格式长文档（PDF/Word/PPT）分析痛点，策划并构建 AI 智能摘要与对话功能；",
+          "设计灵活的微调及评估标准，协助工程团队搭建模型评测流水线。",
         ],
       },
     ],
     skillsAndTools: [
       "Axure",
       "Figma",
+      "Python (数据分析)",
       "SQL",
-      "Jira",
-      "Confluence",
-      "Prompt Engineering",
-      "LangChain",
-      "LLM 应用基础",
+      "Prompt Optimization",
+      "LangChain / LlamaIndex",
     ],
     education: {
-      school: "清华大学",
-      degree: "信息管理与信息系统 | 本科",
-      period: "2016 - 2020",
+      school: "北京科技大学",
+      degree: "计算机科学与技术 · 本科",
+      period: "2017.09 - 2021.06",
     },
-
   };
 }
 
-function buildEnglishResume(input: UserInput): AnalysisResult["finalResume"] {
-  const baseResume = buildFinalResume(input);
-  return getOrBuildEnglishResume(baseResume, input);
+function buildEnglishResume(finalResume: FinalResume, input: UserInput): AnalysisResult["finalResume"] {
+  return getOrBuildEnglishResume(finalResume, input);
 }
 
 export function buildInterviewPrep(): AnalysisResult["interviewPrep"] {
@@ -608,16 +698,23 @@ export function buildInterviewPrep(): AnalysisResult["interviewPrep"] {
   };
 }
 
+function resolveMockOptimizeStage(input: UserInput, optimizeStyle: OptimizeStyle) {
+  const isExample = isBuiltInExampleResume(input.originalResume);
+  const { baseResume, optimizedItems } = isExample
+    ? { baseResume: buildFinalResume(input), optimizedItems: buildOptimizedItems(optimizeStyle) }
+    : buildCustomResumeAndItems(input, optimizeStyle);
+  const finalResume = updateFinalResumeWithOptimizedItems(baseResume, optimizedItems);
+  const englishResume = isForeignCompany(input.companyType) ? buildEnglishResume(finalResume, input) : undefined;
+  return { optimizedItems, finalResume, englishResume };
+}
+
 export async function runMockResumeAnalysis(
   input: UserInput,
   optimizeStyle: OptimizeStyle = "concise"
 ): Promise<AnalysisResult> {
   await delay(1800);
 
-  const optimizedItems = buildOptimizedItems(optimizeStyle);
-  const baseFinalResume = buildFinalResume(input);
-  const finalResume = updateFinalResumeWithOptimizedItems(baseFinalResume, optimizedItems);
-  const englishResume = isForeignCompany(input.companyType) ? buildEnglishResume(input) : undefined;
+  const { optimizedItems, finalResume, englishResume } = resolveMockOptimizeStage(input, optimizeStyle);
 
   return {
     jdAnalysis: buildJDAnalysis(input),
@@ -658,10 +755,7 @@ export async function runMockResumeAnalysisStream(
 
   onStageUpdate?.({ stage: "optimize", status: "start" });
   await delay(600);
-  const optimizedItems = buildOptimizedItems(optimizeStyle);
-  const baseFinalResume = buildFinalResume(input);
-  const finalResume = updateFinalResumeWithOptimizedItems(baseFinalResume, optimizedItems);
-  const englishResume = isForeignCompany(input.companyType) ? buildEnglishResume(input) : undefined;
+  const { optimizedItems, finalResume, englishResume } = resolveMockOptimizeStage(input, optimizeStyle);
   onStageUpdate?.({
     stage: "optimize",
     status: "complete",
@@ -684,6 +778,7 @@ export async function runMockResumeAnalysisStream(
     followUpQuestions,
     optimizedItems,
     finalResume,
+    englishResume,
     interviewPrep,
   };
 }
@@ -694,9 +789,7 @@ export async function runMockRegenerateOptimizedItems(
   style: OptimizeStyle
 ): Promise<{ optimizedItems: AnalysisResult["optimizedItems"]; finalResume: AnalysisResult["finalResume"] }> {
   await delay(800);
-  const optimizedItems = buildOptimizedItems(style);
-  const baseFinalResume = buildFinalResume(input);
-  const finalResume = updateFinalResumeWithOptimizedItems(baseFinalResume, optimizedItems);
+  const { optimizedItems, finalResume } = resolveMockOptimizeStage(input, style);
   return { optimizedItems, finalResume };
 }
 
@@ -705,7 +798,7 @@ export async function runMockFollowUpBullet(
   userAnswer: string
 ): Promise<string> {
   await delay(400);
-  return `基于${purpose.replace(/[？?]/g, "")}，${userAnswer.trim().replace(/[。.!！]$/, "")}，体现 AI 产品落地能力与业务理解深度。`;
+  return `基于${purpose.replace(/[？?]/g, "")}，${userAnswer.trim().replace(/[。.!！]$/, "")}，体现岗位落地能力与业务理解深度。`;
 }
 
 export async function runMockReoptimizeWithBullets(
@@ -714,7 +807,8 @@ export async function runMockReoptimizeWithBullets(
   bullets: { purpose: string; bullet: string }[]
 ): Promise<Pick<AnalysisResult, "optimizedItems" | "finalResume">> {
   await delay(1200);
-  const optimizedItems = buildOptimizedItems(style);
+  const { optimizedItems: baseItems, finalResume: baseUpdatedResume } = resolveMockOptimizeStage(input, style);
+  const optimizedItems = [...baseItems];
 
   // Append bullet-derived entries to optimizedItems
   bullets.forEach((b, i) => {
@@ -728,12 +822,18 @@ export async function runMockReoptimizeWithBullets(
     });
   });
 
-  const finalResume = buildFinalResume(input);
-  // Inject bullets into the first work experience entry
+  const finalResume: FinalResume = JSON.parse(JSON.stringify(baseUpdatedResume));
   if (finalResume.workExperience.length > 0) {
-    finalResume.workExperience[0].bullets.push(
-      ...bullets.map((b) => b.bullet)
-    );
+    finalResume.workExperience[0].bullets.push(...bullets.map((b) => b.bullet));
+  } else if (finalResume.projectExperience.length > 0) {
+    finalResume.projectExperience[0].bullets.push(...bullets.map((b) => b.bullet));
+  } else {
+    finalResume.workExperience.push({
+      company: "补充经历",
+      role: input.targetRole || "核心岗位",
+      period: "",
+      bullets: bullets.map((b) => b.bullet),
+    });
   }
 
   return { optimizedItems, finalResume };

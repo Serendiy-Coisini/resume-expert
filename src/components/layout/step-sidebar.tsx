@@ -42,7 +42,8 @@ export function StepSidebar({
   isMobileDrawer?: boolean;
   onClose?: () => void;
 }) {
-  const { currentStep, setCurrentStep, getStepStatus, analysisResult } = useResumeStore(useShallow((state) => ({ currentStep: state.currentStep, setCurrentStep: state.setCurrentStep, getStepStatus: state.getStepStatus, analysisResult: state.analysisResult, maxReachedStepIndex: state.maxReachedStepIndex, isAnalyzing: state.isAnalyzing })));
+  const { currentStep, setCurrentStep, getStepStatus, analysisResult, partialAnalysisResult } = useResumeStore(useShallow((state) => ({ currentStep: state.currentStep, setCurrentStep: state.setCurrentStep, getStepStatus: state.getStepStatus, analysisResult: state.analysisResult, partialAnalysisResult: state.partialAnalysisResult, maxReachedStepIndex: state.maxReachedStepIndex, isAnalyzing: state.isAnalyzing })));
+  const effectiveResult = analysisResult || partialAnalysisResult;
 
   const completedCount = STEPS.filter((step) => {
     const status = getStepStatus(step.id);
@@ -166,24 +167,24 @@ export function StepSidebar({
       </nav>
 
       {/* Overall Score Card at bottom */}
-      {analysisResult?.diagnosis?.overallScore != null && (
+      {effectiveResult?.diagnosis?.overallScore != null && (
         <div className="border-t border-neutral-200/80 p-3.5 bg-gradient-to-br from-neutral-50 to-blue-50/30">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[11px] font-medium text-neutral-500">匹配综合得分</span>
             <button
               type="button"
               onClick={() => {
-                setCurrentStep("export");
+                setCurrentStep(effectiveResult?.finalResume ? "export" : "diagnosis");
                 onStepClick?.();
               }}
               className="text-[11px] font-medium text-blue-600 hover:text-blue-700 flex items-center gap-0.5 hover:underline cursor-pointer"
             >
-              查看全貌 <ChevronRight className="h-3 w-3" />
+              {effectiveResult?.finalResume ? "查看全貌" : "查看诊断"} <ChevronRight className="h-3 w-3" />
             </button>
           </div>
           <div className="flex items-baseline gap-1">
             <span className="text-2xl font-bold tabular-nums text-blue-950 font-mono">
-              {analysisResult.diagnosis.overallScore}
+              {effectiveResult.diagnosis.overallScore}
             </span>
             <span className="text-xs text-neutral-400 font-normal">/ 100 分</span>
           </div>

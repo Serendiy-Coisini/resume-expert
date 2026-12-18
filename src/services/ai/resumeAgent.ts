@@ -42,7 +42,7 @@ async function postJSON<T>(url: string, body: unknown, signal?: AbortSignal): Pr
     }
     // Timeout from AbortSignal.timeout()
     if (error instanceof DOMException && error.name === "TimeoutError") {
-      throw new ResumeAgentClientError("请求超时（60 秒），请缩短 JD / 简历内容后重试");
+      throw new ResumeAgentClientError("请求超时（80 秒），请缩短 JD / 简历内容后重试");
     }
     throw new ResumeAgentClientError("网络请求失败，请检查网络连接");
   }
@@ -108,7 +108,24 @@ export async function runResumeAnalysisStream(
 
   const { value: inputToSend, piiMap } = anonymizePayload(input, enablePIIMasking);
 
-  const effectiveSignal = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(90_000)]);
+  // Stage-activity watchdog: 95s idle timeout per stage, 180s overall ceiling
+  const watchdogController = new AbortController();
+  let timedOutByWatchdog = false;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const resetIdleTimer = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      timedOutByWatchdog = true;
+      watchdogController.abort();
+    }, 95_000);
+  };
+  resetIdleTimer();
+
+  const effectiveSignal = AbortSignal.any([
+    ...(signal ? [signal] : []),
+    watchdogController.signal,
+    AbortSignal.timeout(180_000),
+  ]);
   const aiHeaders = getAIHeaders();
 
   let response: Response;
@@ -123,65 +140,99 @@ export async function runResumeAnalysisStream(
       signal: effectiveSignal,
     });
   } catch (error) {
+    if (idleTimer) clearTimeout(idleTimer);
+    if (signal?.aborted) {
+      throw error instanceof DOMException && error.name === "AbortError"
+        ? error
+        : new DOMException("Aborted", "AbortError");
+    }
+    if (timedOutByWatchdog || (error instanceof DOMException && error.name === "TimeoutError")) {
+      throw new ResumeAgentClientError("请求超时，模型响应时间过长，请缩短 JD / 简历内容或切换更快模型后重试");
+    }
     if (error instanceof DOMException && error.name === "AbortError") {
       throw error;
-    }
-    if (error instanceof DOMException && error.name === "TimeoutError") {
-      throw new ResumeAgentClientError("请求超时（90 秒），请缩短 JD / 简历内容后重试");
     }
     throw new ResumeAgentClientError("网络请求失败，请检查网络连接");
   }
 
   if (!response.ok) {
+    if (idleTimer) clearTimeout(idleTimer);
     const data = (await response.json().catch(() => ({}))) as { error?: string };
     throw new ResumeAgentClientError(data.error || `请求失败 (${response.status})`);
   }
 
   if (!response.body) {
+    if (idleTimer) clearTimeout(idleTimer);
     throw new ResumeAgentClientError("服务器未返回流数据");
   }
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8");
   let buffer = "";
-  let finalResult: AnalysisResult | null = null;
+  let finalResult = null as AnalysisResult | null;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  const processBlock = (line: string) => {
+    if (!line.trim()) return;
+    const eventMatch = line.match(/^event:\s*(.+)$/m);
+    const dataMatch = line.match(/^data:\s*(.+)$/m);
 
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n\n");
-    buffer = lines.pop() ?? "";
+    const eventName = eventMatch ? eventMatch[1].trim() : "message";
+    const dataStr = dataMatch ? dataMatch[1].trim() : "";
+    if (!dataStr) return;
 
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const eventMatch = line.match(/^event:\s*(.+)$/m);
-      const dataMatch = line.match(/^data:\s*(.+)$/m);
+    try {
+      const payload = JSON.parse(dataStr);
 
-      const eventName = eventMatch ? eventMatch[1].trim() : "message";
-      const dataStr = dataMatch ? dataMatch[1].trim() : "";
-      if (!dataStr) continue;
-
-      try {
-        const payload = JSON.parse(dataStr);
-
-        if (eventName === "stage") {
-          onStageChange?.(payload.stage, payload.status);
-          if (payload.data) {
-            const restoredPartial = restoreAnalysisResult(payload.data, piiMap);
-            onPartialResult?.(restoredPartial);
-          }
-        } else if (eventName === "complete") {
-          const restoredFinal = restoreAnalysisResult(payload.result, piiMap);
-          finalResult = restoredFinal;
-        } else if (eventName === "error") {
-          throw new ResumeAgentClientError(payload.error || "分析中断");
+      if (eventName === "stage") {
+        onStageChange?.(payload.stage, payload.status);
+        if (payload.data) {
+          const restoredPartial = restoreAnalysisResult(payload.data, piiMap);
+          onPartialResult?.(restoredPartial);
         }
-      } catch (e) {
-        if (e instanceof ResumeAgentClientError) throw e;
+      } else if (eventName === "complete") {
+        const restoredFinal = restoreAnalysisResult(payload.result, piiMap);
+        finalResult = restoredFinal;
+      } else if (eventName === "error") {
+        throw new ResumeAgentClientError(payload.error || "分析中断");
+      }
+    } catch (e) {
+      if (e instanceof ResumeAgentClientError) throw e;
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          for (const block of buffer.split("\n\n")) processBlock(block);
+        }
+        break;
+      }
+
+      resetIdleTimer();
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n\n");
+      buffer = lines.pop() ?? "";
+
+      for (const line of lines) {
+        processBlock(line);
       }
     }
+  } catch (error) {
+    if (error instanceof ResumeAgentClientError) throw error;
+    if (signal?.aborted) {
+      throw error instanceof DOMException && error.name === "AbortError"
+        ? error
+        : new DOMException("Aborted", "AbortError");
+    }
+    if (timedOutByWatchdog || (error instanceof DOMException && error.name === "TimeoutError")) {
+      throw new ResumeAgentClientError("请求超时，前序已完成阶段结果已为您保留，您可直接查看或重试");
+    }
+    throw error;
+  } finally {
+    if (idleTimer) clearTimeout(idleTimer);
   }
 
   if (!finalResult) {

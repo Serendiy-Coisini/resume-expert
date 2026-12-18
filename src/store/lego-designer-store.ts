@@ -159,6 +159,7 @@ interface LegoDesignerState {
   savedTemplates: SavedTemplate[];
 
   // Actions
+  acknowledgeCurrentSource: () => void;
   pushHistoryState: () => void;
   commitHistorySnapshot: (previousSchema: IHJSchema) => void;
   setSchema: (schema: IHJSchema | Record<string, unknown> | unknown, saveHistory?: boolean, preserveSelection?: boolean) => void;
@@ -229,6 +230,10 @@ export const useLegoDesignerStore = create<LegoDesignerState>((set, get) => {
     undoStack: [],
     redoStack: [],
     savedTemplates: loadTemplatesFromStorage(),
+
+    acknowledgeCurrentSource: () => {
+      set({ sourceKey: getResumeSourceKey() });
+    },
 
     pushHistoryState: () => {
       const { schema } = get();

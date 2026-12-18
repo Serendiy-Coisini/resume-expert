@@ -383,10 +383,13 @@ export function printLegoCanvas() {
     }
 
     setTimeout(() => {
+      const handleWindowFocusReturn = () => {
+        window.removeEventListener('focus', handleWindowFocusReturn);
+        setTimeout(cleanupIframe, 1500);
+      };
+      window.addEventListener('focus', handleWindowFocusReturn);
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
-      // Fallback cleanup if onafterprint does not fire
-      setTimeout(cleanupIframe, 5000);
     }, 350);
   };
 

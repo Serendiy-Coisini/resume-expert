@@ -39,7 +39,7 @@ export default function PrivacyPage() {
 
           <section className="space-y-2">
             <h2 className="text-lg font-bold text-slate-100 border-b border-slate-800 pb-2">4. 第三方服务商与模型处理</h2>
-            <p>简历诊断分析请求需调用您指定的 LLM 大模型服务商。请求内容仅用于当次对话与简历评估，不会被用于任何公开模型的商业训练。</p>
+            <p>启用真实 AI 功能时，简历诊断与改写请求会由本应用服务端内存直接转发至您所选择的大模型服务商（如 DeepSeek、SiliconFlow、OpenAI、Moonshot 或自定义接口），本应用自身不持久化留存该请求内容。第三方模型服务商对请求数据的留存与处理规则以其官方隐私政策为准，建议在发送前检查脱敏预览。</p>
           </section>
 
           <section className="space-y-2">

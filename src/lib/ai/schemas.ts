@@ -339,6 +339,7 @@ export const completeAnalysisResultSchema = z.object({
       after: z.string(),
       reason: z.string(),
       riskWarning: z.string(),
+      reverted: z.boolean().optional(),
     })
   ),
   finalResume: completeFinalResumeSchema,

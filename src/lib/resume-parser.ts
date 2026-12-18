@@ -132,7 +132,9 @@ export function parseResumeFromText(rawText: string): {
   let major = '';
   let eduPeriod = '';
 
-  const schoolMatch = text.match(/([\u4e00-\u9fa5a-zA-Z\s]{2,16}(?:大学|学院|分校|分院|师范|理工|科技|商学院|Institute|University|College))/);
+  const schoolRegex = /([\u4e00-\u9fa5a-zA-Z\s]{2,18}(?:大学|学院|分校|分院|研究院|研究所|University|Institute|College|Polytechnic|Academy))/;
+  const eduLine = rawLines.find((l) => /(?:教育|学历|毕业|本科|硕士|博士|学士|大专|University|College|Institute)/i.test(l) && schoolRegex.test(l));
+  const schoolMatch = (eduLine || text).match(schoolRegex);
   if (schoolMatch) {
     school = schoolMatch[1].trim();
   }

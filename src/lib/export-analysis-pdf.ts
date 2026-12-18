@@ -1,16 +1,21 @@
 import type { AnalysisResult, JDAnalysis, InterviewPrep, UserInput } from "@/types/resume";
 import { sanitizePrintHTML } from "@/lib/safe-html";
+import { escapeHtml } from "@/lib/resume-templates";
 
 function buildCommonHeader(title: string, subtitle: string, userInput?: UserInput): string {
-  const role = userInput?.targetRole || "目标岗位";
-  const industry = userInput?.industry || "通用行业";
-  const stage = userInput?.jobStage || "";
-  const companyType = userInput?.companyType || "";
-  const dateStr = new Date().toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+  const role = escapeHtml(userInput?.targetRole || "目标岗位");
+  const industry = escapeHtml(userInput?.industry || "通用行业");
+  const stage = escapeHtml(userInput?.jobStage || "");
+  const companyType = escapeHtml(userInput?.companyType || "");
+  const safeTitle = escapeHtml(title);
+  const safeSubtitle = escapeHtml(subtitle);
+  const dateStr = escapeHtml(
+    new Date().toLocaleDateString("zh-CN", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    })
+  );
 
   return `
     <header class="doc-header">
@@ -19,8 +24,8 @@ function buildCommonHeader(title: string, subtitle: string, userInput?: UserInpu
           <span class="brand-badge">AI Resume Expert</span>
           <span class="date-badge">${dateStr}</span>
         </div>
-        <h1 class="doc-title">${title}</h1>
-        <p class="doc-subtitle">${subtitle}</p>
+        <h1 class="doc-title">${safeTitle}</h1>
+        <p class="doc-subtitle">${safeSubtitle}</p>
       </div>
       <div class="meta-grid">
         <div class="meta-item">
@@ -482,7 +487,9 @@ function openPrintWindow(htmlContent: string, documentTitle: string) {
   // Set the title as text before sanitization, never interpolate it into JavaScript.
   const escapedTitle = documentTitle.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
   const safeHtml = sanitizePrintHTML(htmlContent.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapedTitle}</title>`));
-  const fullHtml = safeHtml.replace("</body>", `${script}</body>`);
+  const fullHtml = /<\/body>/i.test(safeHtml)
+    ? safeHtml.replace(/<\/body>/i, `${script}</body>`)
+    : `${safeHtml}${script}`;
   const blob = new Blob([fullHtml], { type: "text/html;charset=utf-8" });
   const blobUrl = URL.createObjectURL(blob);
   const printWindow = window.open(blobUrl, "_blank");
@@ -499,10 +506,10 @@ function openPrintWindow(htmlContent: string, documentTitle: string) {
 export function renderJDAnalysisHTML(jdAnalysis: JDAnalysis): string {
   if (!jdAnalysis) return "";
 
-  const respItems = (jdAnalysis.responsibilities || []).map((r) => `<li>${r}</li>`).join("");
-  const hardItems = (jdAnalysis.hardRequirements || []).map((h) => `<li>${h}</li>`).join("");
-  const implItems = (jdAnalysis.implicitRequirements || []).map((i) => `<li>${i}</li>`).join("");
-  const kwTags = (jdAnalysis.keywords || []).map((k) => `<span class="tag-item">${k}</span>`).join("");
+  const respItems = (jdAnalysis.responsibilities || []).map((r) => `<li>${escapeHtml(r)}</li>`).join("");
+  const hardItems = (jdAnalysis.hardRequirements || []).map((h) => `<li>${escapeHtml(h)}</li>`).join("");
+  const implItems = (jdAnalysis.implicitRequirements || []).map((i) => `<li>${escapeHtml(i)}</li>`).join("");
+  const kwTags = (jdAnalysis.keywords || []).map((k) => `<span class="tag-item">${escapeHtml(k)}</span>`).join("");
 
   const compRows = (jdAnalysis.coreCompetencies || []).map((c) => {
     const badgeClass =
@@ -510,9 +517,9 @@ export function renderJDAnalysisHTML(jdAnalysis: JDAnalysis): string {
     const importanceLabel = c.importance === "high" ? "高" : c.importance === "medium" ? "中" : "低";
     return `
       <tr>
-        <td style="font-weight: 600; width: 130px;">${c.name}</td>
+        <td style="font-weight: 600; width: 130px;">${escapeHtml(c.name)}</td>
         <td style="width: 70px;"><span class="badge ${badgeClass}">${importanceLabel}</span></td>
-        <td>${c.description}</td>
+        <td>${escapeHtml(c.description)}</td>
       </tr>
     `;
   }).join("");
@@ -547,7 +554,7 @@ export function renderJDAnalysisHTML(jdAnalysis: JDAnalysis): string {
 
       <div class="card-box">
         <div class="card-box-header">👤 理想候选人画像</div>
-        <p style="margin: 0; color: #334155; font-size: 12px; line-height: 1.6; word-break: break-word;">${jdAnalysis.idealCandidate || "暂无"}</p>
+        <p style="margin: 0; color: #334155; font-size: 12px; line-height: 1.6; word-break: break-word;">${escapeHtml(jdAnalysis.idealCandidate || "暂无")}</p>
       </div>
 
       <div class="card-box">
@@ -582,18 +589,18 @@ export function renderDiagnosisAndMatchHTML(
   const dimProgress = (diagnosis.dimensionScores || []).map((d) => `
     <div style="margin-bottom: 8px;">
       <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: #334155;">
-        <span>${d.dimension}</span>
-        <span style="color: #2563eb;">${d.score} 分</span>
+        <span>${escapeHtml(d.dimension)}</span>
+        <span style="color: #2563eb;">${Number(d.score) || 0} 分</span>
       </div>
       <div class="progress-bar-bg">
-        <div class="progress-bar-fill" style="width: ${Math.min(100, Math.max(0, d.score))}%;"></div>
+        <div class="progress-bar-fill" style="width: ${Math.min(100, Math.max(0, Number(d.score) || 0))}%;"></div>
       </div>
-      <p style="margin: 2px 0 0 0; font-size: 10px; color: #64748b;">${d.comment}</p>
+      <p style="margin: 2px 0 0 0; font-size: 10px; color: #64748b;">${escapeHtml(d.comment)}</p>
     </div>
   `).join("");
 
-  const mainIssueItems = (diagnosis.mainIssues || []).map((i) => `<li>${i}</li>`).join("");
-  const prioItems = (diagnosis.prioritySuggestions || []).map((p) => `<li>${p}</li>`).join("");
+  const mainIssueItems = (diagnosis.mainIssues || []).map((i) => `<li>${escapeHtml(i)}</li>`).join("");
+  const prioItems = (diagnosis.prioritySuggestions || []).map((p) => `<li>${escapeHtml(p)}</li>`).join("");
 
   const matchRows = (matchItems || []).map((m) => {
     const strengthClass =
@@ -613,21 +620,21 @@ export function renderDiagnosisAndMatchHTML(
 
     return `
       <tr>
-        <td style="font-weight: 600; width: 22%;">${m.jdRequirement}</td>
-        <td style="width: 28%;">${m.resumeEvidence}</td>
+        <td style="font-weight: 600; width: 22%;">${escapeHtml(m.jdRequirement)}</td>
+        <td style="width: 28%;">${escapeHtml(m.resumeEvidence)}</td>
         <td style="width: 10%; text-align: center;"><span class="badge ${strengthClass}">${strengthLabel}</span></td>
         <td style="width: 10%; text-align: center;">${suppBadge}</td>
-        <td style="width: 30%;">${m.optimizationSuggestion}</td>
+        <td style="width: 30%;">${escapeHtml(m.optimizationSuggestion)}</td>
       </tr>
     `;
   }).join("");
 
   const optRows = (optimizedItems || []).map((o) => `
     <tr>
-      <td style="font-weight: 600; width: 15%;">${o.section}</td>
-      <td style="width: 32%; color: #dc2626; background: #fff5f5; font-size: 11px;">${o.before}</td>
-      <td style="width: 32%; color: #166534; background: #f0fdf4; font-size: 11px; font-weight: 500;">${o.after}</td>
-      <td style="width: 21%; font-size: 11px; color: #475569;">${o.reason}</td>
+      <td style="font-weight: 600; width: 15%;">${escapeHtml(o.section)}</td>
+      <td style="width: 32%; color: #dc2626; background: #fff5f5; font-size: 11px;">${escapeHtml(o.before)}</td>
+      <td style="width: 32%; color: #166534; background: #f0fdf4; font-size: 11px; font-weight: 500;">${escapeHtml(o.reverted ? o.before : o.after)}</td>
+      <td style="width: 21%; font-size: 11px; color: #475569;">${escapeHtml(o.reason)}</td>
     </tr>
   `).join("");
 
@@ -719,19 +726,19 @@ export function renderInterviewPrepHTML(interviewPrep: InterviewPrep): string {
 
   const qaCards = (interviewPrep.likelyQuestions || []).map((q, idx) => `
     <div class="qa-card">
-      <div class="qa-q">Q${idx + 1}. ${q.question}</div>
-      <div class="qa-a"><strong>💡 参考回答：</strong>${q.suggestedAnswer}</div>
+      <div class="qa-q">Q${idx + 1}. ${escapeHtml(q.question)}</div>
+      <div class="qa-a"><strong>💡 参考回答：</strong>${escapeHtml(q.suggestedAnswer)}</div>
       ${
         q.evidenceNeeded && q.evidenceNeeded.length > 0
-          ? `<div class="qa-evidence"><strong>📄 支撑证据：</strong>${q.evidenceNeeded.join("；")}</div>`
+          ? `<div class="qa-evidence"><strong>📄 支撑证据：</strong>${escapeHtml(q.evidenceNeeded.join("；"))}</div>`
           : ""
       }
     </div>
   `).join("");
 
-  const evItems = (interviewPrep.evidenceToPrepare || []).map((e) => `<li>${e}</li>`).join("");
-  const exItems = (interviewPrep.possibleExaggerations || []).map((ex) => `<li>${ex}</li>`).join("");
-  const suppDataItems = (interviewPrep.dataToSupplement || []).map((d) => `<li>${d}</li>`).join("");
+  const evItems = (interviewPrep.evidenceToPrepare || []).map((e) => `<li>${escapeHtml(e)}</li>`).join("");
+  const exItems = (interviewPrep.possibleExaggerations || []).map((ex) => `<li>${escapeHtml(ex)}</li>`).join("");
+  const suppDataItems = (interviewPrep.dataToSupplement || []).map((d) => `<li>${escapeHtml(d)}</li>`).join("");
 
   return `
     <div class="section-block">
@@ -741,7 +748,7 @@ export function renderInterviewPrepHTML(interviewPrep: InterviewPrep): string {
 
       <div class="card-box" style="background: #faf5ff; border-color: #e9d5ff;">
         <div class="card-box-header" style="color: #6b21a8;">🎙️ 1-3 分钟定制自我介绍脚本</div>
-        <p style="margin: 0; font-size: 12px; color: #4c1d95; line-height: 1.7; white-space: pre-wrap;">${interviewPrep.selfIntroduction || "暂无自我介绍脚本"}</p>
+        <p style="margin: 0; font-size: 12px; color: #4c1d95; line-height: 1.7; white-space: pre-wrap;">${escapeHtml(interviewPrep.selfIntroduction || "暂无自我介绍脚本")}</p>
       </div>
 
       <div style="margin-bottom: 12px; page-break-inside: avoid; break-inside: avoid;">
@@ -780,7 +787,7 @@ export function exportJDAnalysisAsPDF(userInput: UserInput, jdAnalysis: JDAnalys
     <html lang="zh-CN">
     <head>
       <meta charset="utf-8" />
-      <title>${docTitle}</title>
+      <title>${escapeHtml(docTitle)}</title>
       ${getCommonStyles()}
     </head>
     <body>
@@ -810,7 +817,7 @@ export function exportInterviewPrepAsPDF(userInput: UserInput, interviewPrep: In
     <html lang="zh-CN">
     <head>
       <meta charset="utf-8" />
-      <title>${docTitle}</title>
+      <title>${escapeHtml(docTitle)}</title>
       ${getCommonStyles()}
     </head>
     <body>
@@ -840,7 +847,7 @@ export function exportFullAnalysisAsPDF(userInput: UserInput, analysisResult: An
     <html lang="zh-CN">
     <head>
       <meta charset="utf-8" />
-      <title>${docTitle}</title>
+      <title>${escapeHtml(docTitle)}</title>
       ${getCommonStyles()}
     </head>
     <body>

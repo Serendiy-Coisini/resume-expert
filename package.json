@@ -5,8 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "package:win": "node scripts/portable/package-windows.cjs",
+    "test:portable": "node scripts/portable/smoke-test.cjs",
     "start": "next start",
-    "lint": "eslint src scripts/document-worker.cjs --no-cache",
+    "lint": "eslint src scripts/document-worker.cjs scripts/portable --no-cache",
     "test": "node scripts/run-tests.cjs",
     "typecheck": "tsc --noEmit --incremental false",
     "dev:resume-design": "cd resume-design-main && pnpm dev",

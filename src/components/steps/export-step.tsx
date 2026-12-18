@@ -1,8 +1,6 @@
-import { useInputTask } from "@/lib/use-input-task";
 import { useShallow } from "zustand/react/shallow";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  Camera,
   Check,
   ChevronLeft,
   Copy,
@@ -16,7 +14,6 @@ import {
   Minimize2,
   Printer,
   Sparkles,
-  User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { ResumeTemplateView } from "@/components/shared/resume-template-view";
+import { ResumeEditorDialog } from "@/components/shared/resume-editor-dialog";
 import { TemplateSelector } from "@/components/shared/template-selector";
 import { TemplateCustomizer } from "@/components/shared/template-customizer";
 import dynamic from "next/dynamic";
@@ -59,10 +57,9 @@ import { getOrBuildEnglishResume } from "@/lib/english-resume-builder";
 export function ExportStep() {
   const {
     userInput,
-    setUserInput,
     analysisResult,
     partialAnalysisResult,
-    setAnalysisResult,
+    updateFinalResume,
     selectedTemplate,
     setSelectedTemplate,
     templateOptions,
@@ -70,22 +67,46 @@ export function ExportStep() {
     copied,
     setCopied,
     setCurrentStep,
-  } = useResumeStore(useShallow((state) => ({ userInput: state.userInput, setUserInput: state.setUserInput, analysisResult: state.analysisResult,
-    partialAnalysisResult: state.partialAnalysisResult, setAnalysisResult: state.setAnalysisResult, selectedTemplate: state.selectedTemplate, setSelectedTemplate: state.setSelectedTemplate, templateOptions: state.templateOptions, customTemplateHTML: state.customTemplateHTML, copied: state.copied, setCopied: state.setCopied, setCurrentStep: state.setCurrentStep })));
-  const startAvatarUpload = useInputTask();
+  } = useResumeStore(
+    useShallow((state) => ({
+      userInput: state.userInput,
+      analysisResult: state.analysisResult,
+      partialAnalysisResult: state.partialAnalysisResult,
+      updateFinalResume: state.updateFinalResume,
+      selectedTemplate: state.selectedTemplate,
+      setSelectedTemplate: state.setSelectedTemplate,
+      templateOptions: state.templateOptions,
+      customTemplateHTML: state.customTemplateHTML,
+      copied: state.copied,
+      setCopied: state.setCopied,
+      setCurrentStep: state.setCurrentStep,
+    }))
+  );
   const [dialogOpen, setDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"standard" | "compare" | "lego">("standard");
   const [compareLeftTab, setCompareLeftTab] = useState<"file" | "text">("file");
   const [isWideLayout, setIsWideLayout] = useState<boolean>(true);
   const [activeLang, setActiveLang] = useState<"zh" | "en">("zh");
   const [legoFullScreen, setLegoFullScreen] = useState(false);
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [pdfBlobUrl, setPdfBlobUrl] = useState("");
 
-  const pdfBlobUrl = useMemo(() => {
-    if (userInput.rawFileType === "pdf" && userInput.rawFileDataUrl) {
-      return dataUrlToBlobUrl(userInput.rawFileDataUrl);
+  useEffect(() => {
+    if (userInput.rawFileType !== "pdf" || !userInput.rawFileDataUrl) {
+      setPdfBlobUrl("");
+      return;
     }
-    return "";
+    const rawUrl = userInput.rawFileDataUrl;
+    if (rawUrl.startsWith("blob:")) {
+      setPdfBlobUrl(rawUrl);
+      return;
+    }
+    const created = dataUrlToBlobUrl(rawUrl);
+    setPdfBlobUrl(created);
+    return () => {
+      if (created && created.startsWith("blob:") && created !== rawUrl) {
+        URL.revokeObjectURL(created);
+      }
+    };
   }, [userInput.rawFileType, userInput.rawFileDataUrl]);
 
   const effectiveResult = analysisResult || partialAnalysisResult;
@@ -118,124 +139,7 @@ export function ExportStep() {
   const currentResume = activeLang === "en"
     ? (englishResume || getOrBuildEnglishResume(finalResume, userInput))
     : finalResume;
-  const resumeText = formatResumeAsText(currentResume);
-
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const task = startAvatarUpload();
-    const startedAvatar = useResumeStore.getState().userInput.avatarUrl;
-    const reader = new FileReader();
-    task.signal.addEventListener("abort", () => reader.abort(), { once: true });
-    reader.onloadend = () => task.finish();
-    reader.onload = (event) => {
-      if (!task.isCurrent() || useResumeStore.getState().userInput.avatarUrl !== startedAvatar) return;
-      const base64 = event.target?.result as string;
-      if (base64) {
-        setUserInput({ avatarUrl: base64 });
-        const state = useResumeStore.getState();
-        if (state.analysisResult) {
-          const currentResult = state.analysisResult;
-          const { finalResume: fRes, englishResume: eRes } = currentResult;
-          setAnalysisResult({
-            ...currentResult,
-            finalResume: {
-              ...fRes,
-              personalInfo: {
-                ...(fRes.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                avatarUrl: base64,
-              },
-            },
-            ...(eRes
-              ? {
-                  englishResume: {
-                    ...eRes,
-                    personalInfo: {
-                      ...(eRes.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                      avatarUrl: base64,
-                    },
-                  },
-                }
-              : {}),
-          });
-        } else if (state.partialAnalysisResult?.finalResume) {
-          const currentPartial = state.partialAnalysisResult;
-          const fRes = currentPartial.finalResume;
-          if (!fRes) return;
-          const eRes = currentPartial.englishResume;
-          useResumeStore.setState({
-            partialAnalysisResult: {
-              ...currentPartial,
-              finalResume: {
-                ...fRes,
-                personalInfo: {
-                  ...(fRes.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                  avatarUrl: base64,
-                },
-              },
-              ...(eRes
-                ? {
-                    englishResume: {
-                      ...eRes,
-                      personalInfo: {
-                        ...(eRes.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                        avatarUrl: base64,
-                      },
-                    },
-                  }
-                : {}),
-            },
-          });
-        }
-      }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
-  };
-
-  const handleRemoveAvatar = () => {
-    setUserInput({ avatarUrl: "" });
-    if (analysisResult) {
-      setAnalysisResult({
-        ...analysisResult,
-        finalResume: {
-          ...finalResume,
-          personalInfo: {
-            ...(finalResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-            avatarUrl: "",
-          },
-        },
-        ...(englishResume
-          ? {
-              englishResume: {
-                ...englishResume,
-                personalInfo: {
-                  ...(englishResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                  avatarUrl: "",
-                },
-              },
-            }
-          : {}),
-      });
-    } else if (partialAnalysisResult?.finalResume) {
-      useResumeStore.setState({
-        partialAnalysisResult: {
-          ...partialAnalysisResult,
-          finalResume: {
-            ...partialAnalysisResult.finalResume,
-            personalInfo: {
-              ...(partialAnalysisResult.finalResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-              avatarUrl: "",
-            },
-          },
-        },
-      });
-    }
-    if (avatarInputRef.current) {
-      avatarInputRef.current.value = "";
-    }
-  };
+  const resumeText = formatResumeAsText(currentResume, activeLang);
 
   const handleCopy = async () => {
     const success = await copyToClipboard(resumeText);
@@ -246,7 +150,7 @@ export function ExportStep() {
   };
 
   const handleExportWord = async () => {
-    await exportResumeAsWord(currentResume, selectedTemplate, customTemplateHTML, templateOptions);
+    await exportResumeAsWord(currentResume, selectedTemplate, customTemplateHTML, templateOptions, activeLang);
   };
 
 
@@ -493,16 +397,24 @@ export function ExportStep() {
 
             {/* Right: Final Optimized Resume Preview */}
             <Card className="flex flex-col border-blue-200/90 shadow-xs bg-white overflow-hidden">
-              <CardHeader className="py-3 px-4 bg-gradient-to-r from-blue-50 to-indigo-50/40 border-b border-blue-200/70 flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="py-3 px-4 bg-gradient-to-r from-blue-50 to-indigo-50/40 border-b border-blue-200/70 flex flex-row items-center justify-between space-y-0 gap-2 flex-wrap">
                 <div className="flex items-center gap-2">
                   <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
                   <CardTitle className="text-xs font-bold text-blue-950">
                     最终优化简历（AI 重构成品）
                   </CardTitle>
                 </div>
-                <Badge variant="outline" className="text-[10px] font-medium bg-emerald-50 text-emerald-700 border-emerald-200">
-                  高清模版解析
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <ResumeEditorDialog
+                    resume={currentResume}
+                    lang={activeLang}
+                    onSave={updateFinalResume}
+                    triggerLabel="编辑成稿"
+                  />
+                  <Badge variant="outline" className="text-[10px] font-medium bg-emerald-50 text-emerald-700 border-emerald-200">
+                    高清模版解析
+                  </Badge>
+                </div>
               </CardHeader>
               <CardContent className="flex-1 p-3 overflow-y-auto max-h-[900px] space-y-3">
                 <TemplateSelector onImportToLego={handleImportToLego} />
@@ -513,69 +425,9 @@ export function ExportStep() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Template Selector & Customizer */}
+          {/* Template Selector & Customizer (includes photo avatar configuration) */}
           <TemplateSelector onImportToLego={handleImportToLego} />
           <TemplateCustomizer />
-
-      {/* Photo Avatar Config Card */}
-      <Card className="mb-6 border-indigo-100 bg-indigo-50/20">
-        <CardHeader className="pb-2">
-          <CardTitle className="flex items-center gap-2 text-sm text-indigo-950">
-            <Camera className="h-4 w-4 text-indigo-600" />
-            配置个人证件照 / 形象照
-          </CardTitle>
-          <CardDescription>照片将自动呈现于双栏及自定义简历模板中，可随时上传或替换</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-4">
-            <div className="relative flex h-24 w-20 items-center justify-center rounded-md border border-dashed border-indigo-300 bg-white overflow-hidden shadow-sm">
-              {userInput.avatarUrl ? (
-                <img
-                  src={userInput.avatarUrl}
-                  alt="证件照"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <User className="h-8 w-8 text-neutral-300" />
-              )}
-            </div>
-            <div className="space-y-2">
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept="image/*,.png,.jpg,.jpeg,.webp,.jfif,.bmp"
-                className="hidden"
-                onChange={handleAvatarUpload}
-              />
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => avatarInputRef.current?.click()}
-                >
-                  <Camera className="h-3.5 w-3.5" />
-                  {userInput.avatarUrl ? "更换照片" : "上传证件照"}
-                </Button>
-                {userInput.avatarUrl && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                    onClick={handleRemoveAvatar}
-                  >
-                    删除照片
-                  </Button>
-                )}
-              </div>
-              <p className="text-[11px] text-neutral-400">
-                推荐尺寸：1寸 / 2寸免冠照或职业形象照，支持 .jpg / .png
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <Card>
@@ -626,9 +478,14 @@ export function ExportStep() {
 
       {/* Live Preview of Chosen Template */}
       <div className="mb-6">
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-neutral-900">当前模板实时预览</h3>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ResumeEditorDialog
+              resume={currentResume}
+              lang={activeLang}
+              onSave={updateFinalResume}
+            />
             <Button
               variant="outline"
               size="sm"

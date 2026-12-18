@@ -18,6 +18,7 @@ interface AIConfigState {
   rememberCredentials: boolean;
   hasHydrated: boolean;
   setConfig: (config: Partial<UserAIConfig>) => void;
+  setForceMock: (force: boolean) => void;
   resetConfig: () => void;
   setRememberCredentials: (remember: boolean) => void;
   setHasHydrated: (state: boolean) => void;
@@ -46,6 +47,7 @@ export const useAIConfigStore = create<AIConfigState>()(
             ...newConfig,
           },
         })),
+      setForceMock: (forceMock) => set({ forceMock }),
       resetConfig: () =>
         set({
           config: { ...DEFAULT_CONFIG },

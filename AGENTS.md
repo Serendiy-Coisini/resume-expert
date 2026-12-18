@@ -59,9 +59,9 @@ resume-expert/
 │   │   ├── page.tsx                 # 首页 Landing Page
 │   │   └── globals.css              # 全局样式与 Tailwind 基础指令
 │   ├── components/                  # UI 组件
-│   │   ├── steps/                   # 简历诊断流程核心 8 大步骤组件 (Step 1 ~ Step 8: 输入、JD分析、诊断、匹配度、追问、重构对比、模板选择、导出排版)
+│   │   ├── steps/                   # 简历诊断流程核心 8 大步骤组件 (Step 1 ~ Step 8: 输入材料、JD解析、简历诊断、匹配分析、经历追问、简历优化、面试准备、最终简历导出)
 │   │   ├── legoDesigner/            # 积木排版设计器 (画布渲染、图层树、属性设置器、高度引擎)
-│   │   ├── shared/                  # 跨流程业务共享组件 (双栏对比卡片、模板选择器等)
+│   │   ├── shared/                  # 跨流程业务共享组件 (最终简历可视化直编弹窗、模板预览、模板选择器与排版控制器等)
 │   │   ├── ui/                      # 基础原子 UI 库 (Button, Dialog, Select, Tabs, Tooltip 等)
 │   │   ├── landing/                 # 首页展示与特性介绍组件
 │   │   └── layout/                  # 顶部导航栏、页眉页脚等框架布局组件
@@ -108,7 +108,12 @@ npm run dev
 ```bash
 npm test
 ```
-*注：测试脚本位于 `src/lib/__tests__/`，运行核心算法单元测试（如行业与职位智能识别）。*
+*注：通过 `scripts/run-tests.cjs` 运行 `src/lib/__tests__/` 下的全部单元与安全回归测试；便携包冒烟测试可运行 `npm run test:portable`。*
+
+### 类型检查 (Typecheck)
+```bash
+npm run typecheck
+```
 
 ### 代码检查 (Lint)
 ```bash

@@ -22,6 +22,10 @@ interface ChatMessage {
   reasoning_content?: string | null;
 }
 
+export function supportsJsonObjectResponseFormat(model: string): boolean {
+  return !/reasoner|\br1\b|\bqwq\b|\bo1(?:-mini|-preview)?\b/i.test(model || "");
+}
+
 export async function chatCompletionJSON<T>(
   options: ChatCompletionOptions<T>,
   customConfig?: AIConfig
@@ -78,36 +82,63 @@ async function callChatCompletions(
 ) {
   const maxRetries = 1;
   let attempt = 0;
+  let useJsonFormat = supportsJsonObjectResponseFormat(config.model);
+  let downgradedFormat = false;
 
   while (attempt <= maxRetries) {
+    const perCallTimeoutMs = useJsonFormat ? 65_000 : 95_000;
     try {
-      const response = await safeAIFetch(`${config.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${config.apiKey}`,
+      const payload: Record<string, unknown> = {
+        model: config.model,
+        messages: [
+          { role: "system", content: options.system },
+          { role: "user", content: options.user },
+        ],
+        max_tokens: options.maxTokens ?? 8192,
+      };
+      if (useJsonFormat) {
+        payload.temperature = options.temperature ?? 0.3;
+        payload.response_format = { type: "json_object" };
+      } else if (!/\bo1(?:-mini|-preview)?\b/i.test(config.model)) {
+        payload.temperature = options.temperature ?? 0.3;
+      }
+
+      const response = await safeAIFetch(
+        `${config.baseUrl}/chat/completions`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${config.apiKey}`,
+          },
+          body: JSON.stringify(payload),
+          signal: options.signal
+            ? AbortSignal.any([options.signal, AbortSignal.timeout(perCallTimeoutMs)])
+            : AbortSignal.timeout(perCallTimeoutMs),
         },
-        body: JSON.stringify({
-          model: config.model,
-          temperature: options.temperature ?? 0.3,
-          max_tokens: options.maxTokens ?? 8192,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: options.system },
-            { role: "user", content: options.user },
-          ],
-        }),
-        signal: options.signal
-          ? AbortSignal.any([options.signal, AbortSignal.timeout(60_000)])
-          : AbortSignal.timeout(60_000),
-      }, config);
+        config
+      );
 
       if (!response.ok) {
         const detail = await response.text().catch(() => "");
+
+        // Automatic fallback if upstream model/endpoint rejects response_format: { type: "json_object" }
+        if (
+          response.status === 400 &&
+          useJsonFormat &&
+          !downgradedFormat &&
+          /response_format|json_object|unrecognized|unsupported/i.test(detail)
+        ) {
+          useJsonFormat = false;
+          downgradedFormat = true;
+          continue;
+        }
+
         const isQuotaDepleted =
           detail.includes("insufficient_quota") ||
           detail.includes("quota exceeded") ||
-          detail.includes("Allocated quota exceeded");
+          detail.includes("Allocated quota exceeded") ||
+          detail.includes("余额不足");
 
         // If retryable and quota is NOT permanently depleted, retry with backoff
         if (
@@ -158,7 +189,7 @@ async function callChatCompletions(
       }
       throw new LLMError(
         (err as Error)?.name === "TimeoutError"
-          ? "大模型请求超时 (60秒)，请重试或检查网络"
+          ? `大模型请求超时 (${Math.round(perCallTimeoutMs / 1000)}秒)，请重试或检查网络`
           : (err as Error)?.message || "大模型请求失败"
       );
     }

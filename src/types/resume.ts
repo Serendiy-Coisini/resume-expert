@@ -122,6 +122,7 @@ export interface OptimizedItem {
   after: string;
   reason: string;
   riskWarning: string;
+  reverted?: boolean;
 }
 
 export interface WorkExperience {

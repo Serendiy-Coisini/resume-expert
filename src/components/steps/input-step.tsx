@@ -62,8 +62,10 @@ export function InputStep() {
   const {
     userInput,
     setUserInput,
+    setAvatarUrl,
     loadExampleData,
     analysisResult,
+    partialAnalysisResult,
     setAnalysisResult,
     setAnalyzing,
     setAnalysisError,
@@ -76,7 +78,7 @@ export function InputStep() {
     analysisStage,
     setAnalysisStage,
     updatePartialAnalysisResult,
-  } = useResumeStore(useShallow((state) => ({ userInput: state.userInput, setUserInput: state.setUserInput, loadExampleData: state.loadExampleData, analysisResult: state.analysisResult, setAnalysisResult: state.setAnalysisResult, setAnalyzing: state.setAnalyzing, setAnalysisError: state.setAnalysisError, setAiMode: state.setAiMode, isAnalyzing: state.isAnalyzing, analysisError: state.analysisError, setCurrentStep: state.setCurrentStep, enablePIIMasking: state.enablePIIMasking, setEnablePIIMasking: state.setEnablePIIMasking, analysisStage: state.analysisStage, setAnalysisStage: state.setAnalysisStage, updatePartialAnalysisResult: state.updatePartialAnalysisResult })));
+  } = useResumeStore(useShallow((state) => ({ userInput: state.userInput, setUserInput: state.setUserInput, setAvatarUrl: state.setAvatarUrl, loadExampleData: state.loadExampleData, analysisResult: state.analysisResult, partialAnalysisResult: state.partialAnalysisResult, setAnalysisResult: state.setAnalysisResult, setAnalyzing: state.setAnalyzing, setAnalysisError: state.setAnalysisError, setAiMode: state.setAiMode, isAnalyzing: state.isAnalyzing, analysisError: state.analysisError, setCurrentStep: state.setCurrentStep, enablePIIMasking: state.enablePIIMasking, setEnablePIIMasking: state.setEnablePIIMasking, analysisStage: state.analysisStage, setAnalysisStage: state.setAnalysisStage, updatePartialAnalysisResult: state.updatePartialAnalysisResult })));
 
   const abortControllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => abortControllerRef.current?.abort(), []);
@@ -204,6 +206,16 @@ export function InputStep() {
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!file.type.startsWith("image/") && !/\.(png|jpe?g|webp|jfif|bmp)$/i.test(file.name)) {
+      setPdfError("证件照仅支持 JPG、PNG、WebP 或 BMP 图片格式");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setPdfError("证件照文件不能超过 5MB，请压缩后重试");
+      e.target.value = "";
+      return;
+    }
 
     const task = startAvatarUpload();
     const startedAvatar = useResumeStore.getState().userInput.avatarUrl;
@@ -212,33 +224,9 @@ export function InputStep() {
     reader.onloadend = () => task.finish();
     reader.onload = (event) => {
       if (!task.isCurrent() || useResumeStore.getState().userInput.avatarUrl !== startedAvatar) return;
-      const analysisResult = useResumeStore.getState().analysisResult;
       const base64 = event.target?.result as string;
       if (base64) {
-        setUserInput({ avatarUrl: base64 });
-        if (analysisResult?.finalResume) {
-          setAnalysisResult({
-            ...analysisResult,
-            finalResume: {
-              ...analysisResult.finalResume,
-              personalInfo: {
-                ...(analysisResult.finalResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                avatarUrl: base64,
-              },
-            },
-            ...(analysisResult.englishResume
-              ? {
-                  englishResume: {
-                    ...analysisResult.englishResume,
-                    personalInfo: {
-                      ...(analysisResult.englishResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                      avatarUrl: base64,
-                    },
-                  },
-                }
-              : {}),
-          });
-        }
+        setAvatarUrl(base64);
       }
     };
     reader.readAsDataURL(file);
@@ -246,30 +234,7 @@ export function InputStep() {
   };
 
   const handleRemoveAvatar = () => {
-    setUserInput({ avatarUrl: "" });
-    if (analysisResult?.finalResume) {
-      setAnalysisResult({
-        ...analysisResult,
-        finalResume: {
-          ...analysisResult.finalResume,
-          personalInfo: {
-            ...(analysisResult.finalResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-            avatarUrl: "",
-          },
-        },
-        ...(analysisResult.englishResume
-          ? {
-              englishResume: {
-                ...analysisResult.englishResume,
-                personalInfo: {
-                  ...(analysisResult.englishResume.personalInfo || { name: "", email: "", phone: "", location: "" }),
-                  avatarUrl: "",
-                },
-              },
-            }
-          : {}),
-      });
-    }
+    setAvatarUrl("");
     if (avatarInputRef.current) {
       avatarInputRef.current.value = "";
     }
@@ -585,9 +550,11 @@ export function InputStep() {
             <AlertCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
             <div className="space-y-2 flex-1">
               <div className="font-bold text-red-950 text-base">
-                {analysisError.includes("429") || analysisError.includes("quota") || analysisError.includes("额度")
-                  ? "⚠️ 大模型 API Key 额度已用尽 (HTTP 429)"
-                  : "❌ AI 分析请求失败"}
+                {/insufficient_quota|quota|额度已用尽|余额/i.test(analysisError)
+                  ? "⚠️ 大模型 API Key 额度已用尽"
+                  : /429|rate limit|频率|过于频繁/i.test(analysisError)
+                    ? "⏳ 请求频率受限 (HTTP 429)"
+                    : "❌ AI 分析请求失败"}
               </div>
               <p className="text-xs text-red-800 leading-relaxed font-mono bg-white/80 p-2.5 rounded-lg border border-red-200/80">
                 {analysisError}
@@ -616,7 +583,7 @@ export function InputStep() {
                   <RotateCcw className="h-3.5 w-3.5 text-blue-600" />
                   🔄 一键切回 Mock 免费演示模式
                 </Button>
-                {analysisResult?.jdAnalysis && (
+                {(analysisResult || partialAnalysisResult)?.jdAnalysis && (
                   <Button
                     size="sm"
                     variant="outline"

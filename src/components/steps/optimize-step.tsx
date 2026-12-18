@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Loader2, Pencil, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -18,7 +19,7 @@ import { EmptyState, SectionTitle } from "@/components/shared/ui-helpers";
 import { useResumeStore } from "@/store/resume-store";
 import { regenerateOptimizedItems, STYLE_LABELS } from "@/services/ai/resumeAgent";
 
-import type { OptimizeStyle } from "@/types/resume";
+import type { OptimizeStyle, OptimizedItem } from "@/types/resume";
 import { cn } from "@/lib/utils";
 
 const STYLE_OPTIONS: { value: OptimizeStyle; label: string; desc: string }[] = [
@@ -37,13 +38,28 @@ export function OptimizeStep() {
     optimizeStyle,
     setOptimizeStyle,
     patchAnalysisResult,
+    updateOptimizedItem,
     setCurrentStep,
     sessionId,
-  } = useResumeStore(useShallow((state) => ({ analysisResult: state.analysisResult, partialAnalysisResult: state.partialAnalysisResult, userInput: state.userInput, optimizeStyle: state.optimizeStyle, setOptimizeStyle: state.setOptimizeStyle, patchAnalysisResult: state.patchAnalysisResult, setCurrentStep: state.setCurrentStep, sessionId: state.sessionId })));
+  } = useResumeStore(
+    useShallow((state) => ({
+      analysisResult: state.analysisResult,
+      partialAnalysisResult: state.partialAnalysisResult,
+      userInput: state.userInput,
+      optimizeStyle: state.optimizeStyle,
+      setOptimizeStyle: state.setOptimizeStyle,
+      patchAnalysisResult: state.patchAnalysisResult,
+      updateOptimizedItem: state.updateOptimizedItem,
+      setCurrentStep: state.setCurrentStep,
+      sessionId: state.sessionId,
+    }))
+  );
   const taskRef = useRef<AbortController | null>(null);
   useEffect(() => () => taskRef.current?.abort(), []);
   const [regenerating, setRegenerating] = useState(false);
   const [optimizeError, setOptimizeError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftAfter, setDraftAfter] = useState<string>("");
 
   const effectiveResult = analysisResult || partialAnalysisResult;
 
@@ -65,19 +81,35 @@ export function OptimizeStep() {
     const startedSessionId = sessionId;
     setRegenerating(true);
     setOptimizeError(null);
+    setEditingId(null);
     try {
       const currentQuestions = (analysisResult || partialAnalysisResult)?.followUpQuestions || [];
-      const additionalInfo = [userInput.additionalInfo, ...currentQuestions.filter((q: import("@/types/resume").FollowUpQuestion) => q.userAnswer.trim()).map((q: import("@/types/resume").FollowUpQuestion) => `${q.purpose}：${q.userAnswer}`)].join("\n");
-      if (additionalInfo.length > 10_000) throw new Error("补充信息合计超过 10000 字，请精简后再切换风格，以免遗漏已确认的事实。");
-      const { optimizedItems: items, finalResume: newFinalResume } = await regenerateOptimizedItems({ ...userInput, additionalInfo }, style, task.signal);
+      const additionalInfo = [
+        userInput.additionalInfo,
+        ...currentQuestions
+          .filter((q) => q.userAnswer.trim())
+          .map((q) => `${q.purpose}：${q.userAnswer}`),
+      ].join("\n");
+      if (additionalInfo.length > 10_000) {
+        throw new Error("补充信息合计超过 10000 字，请精简后再切换风格，以免遗漏已确认的事实。");
+      }
+      const { optimizedItems: items, finalResume: newFinalResume } = await regenerateOptimizedItems(
+        { ...userInput, additionalInfo },
+        style,
+        task.signal
+      );
       const currentResult = useResumeStore.getState().analysisResult || useResumeStore.getState().partialAnalysisResult;
       if (useResumeStore.getState().sessionId !== startedSessionId || !currentResult) return;
       const avatarUrl = currentResult.finalResume?.personalInfo?.avatarUrl || userInput.avatarUrl;
-      const committed = patchAnalysisResult({
-        optimizedItems: items,
-        finalResume: { ...newFinalResume, personalInfo: { ...newFinalResume.personalInfo, avatarUrl } },
-        englishResume: undefined,
-      }, startedSessionId, revision);
+      const committed = patchAnalysisResult(
+        {
+          optimizedItems: items,
+          finalResume: { ...newFinalResume, personalInfo: { ...newFinalResume.personalInfo, avatarUrl } },
+          englishResume: undefined,
+        },
+        startedSessionId,
+        revision
+      );
       if (committed) setOptimizeStyle(style);
       else setOptimizeError("简历已发生变化，请重新选择风格。");
     } catch (error) {
@@ -88,13 +120,35 @@ export function OptimizeStep() {
     }
   };
 
+  const startEdit = (item: OptimizedItem) => {
+    setEditingId(item.id);
+    setDraftAfter(item.after);
+  };
+
+  const saveEdit = (id: string) => {
+    const cleaned = draftAfter.trim();
+    if (!cleaned) return;
+    updateOptimizedItem(id, { after: cleaned, reverted: false });
+    setEditingId(null);
+  };
+
+  const canRevert = (item: OptimizedItem) =>
+    Boolean(item.before.trim()) && item.before.trim() !== "（原简历无相关描述）";
+
+  const normalizedSelectedStyle: OptimizeStyle =
+    optimizeStyle === "ai-product"
+      ? "concise"
+      : optimizeStyle === "tob-saas"
+        ? "jd-matched"
+        : optimizeStyle;
+
   const { optimizedItems } = effectiveResult;
 
   return (
     <div>
       <SectionTitle
         title="简历优化"
-        description="对照展示修改前/后的表达，附修改理由与风险提示"
+        description="对照展示修改前/后的表达，支持按条微调文案或回退保留原句，改动自动同步至最终简历"
       />
 
       <div className="mb-6 rounded-xl border border-neutral-200/80 bg-neutral-50/60 p-3.5 space-y-2">
@@ -112,7 +166,7 @@ export function OptimizeStep() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
           {STYLE_OPTIONS.map((opt) => {
-            const isSelected = optimizeStyle === opt.value;
+            const isSelected = normalizedSelectedStyle === opt.value;
             return (
               <button
                 key={opt.value}
@@ -150,67 +204,191 @@ export function OptimizeStep() {
 
       {/* Mobile Card List View (hidden on sm+) */}
       <div className="block sm:hidden space-y-3 mb-6">
-        {optimizedItems.map((item: import("@/types/resume").OptimizedItem) => (
-          <Card key={item.id} className="p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between border-b border-neutral-100 pb-2">
-              <span className="text-xs font-bold text-blue-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200/60">
-                {item.section}
-              </span>
-              <span className="text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/60">
-                {item.riskWarning || "防追问提示"}
-              </span>
-            </div>
-            <div className="space-y-1.5 text-xs">
-              <div className="p-2 rounded bg-neutral-50 border border-neutral-200/60">
-                <span className="text-[10px] font-bold text-neutral-400 block mb-0.5">修改前：</span>
-                <span className="text-neutral-600 line-through decoration-neutral-400/70">{item.before}</span>
+        {optimizedItems.map((item) => {
+          const isEditing = editingId === item.id;
+          const isReverted = Boolean(item.reverted);
+          return (
+            <Card key={item.id} className="p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-2 gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-blue-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200/60">
+                    {item.section}
+                  </span>
+                  <Badge variant={isReverted ? "secondary" : "success"} className="text-[10px]">
+                    {isReverted ? "已保留原句" : "已采纳改写"}
+                  </Badge>
+                </div>
+                <span className="text-[10px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/60">
+                  {item.riskWarning || "防追问提示"}
+                </span>
               </div>
-              <div className="p-2 rounded bg-emerald-50/70 border border-emerald-200/70">
-                <span className="text-[10px] font-bold text-emerald-700 block mb-0.5">修改后：</span>
-                <span className="text-emerald-950 font-medium">{item.after}</span>
+              <div className="space-y-1.5 text-xs">
+                <div className="p-2 rounded bg-neutral-50 border border-neutral-200/60">
+                  <span className="text-[10px] font-bold text-neutral-400 block mb-0.5">修改前：</span>
+                  <span className={cn("text-neutral-600", !isReverted && "line-through decoration-neutral-400/70")}>
+                    {item.before}
+                  </span>
+                </div>
+                <div className={cn("p-2 rounded border", isReverted ? "bg-neutral-50 border-neutral-200 opacity-70" : "bg-emerald-50/70 border-emerald-200/70")}>
+                  <span className="text-[10px] font-bold text-emerald-700 block mb-0.5">修改后：</span>
+                  {isEditing ? (
+                    <div className="space-y-2 mt-1">
+                      <Textarea
+                        className="min-h-[80px] text-xs bg-white"
+                        value={draftAfter}
+                        onChange={(e) => setDraftAfter(e.target.value)}
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <Button size="sm" className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => saveEdit(item.id)}>
+                          <Check className="h-3 w-3" /> 保存
+                        </Button>
+                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setEditingId(null)}>
+                          <X className="h-3 w-3" /> 取消
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-emerald-950 font-medium">{item.after}</span>
+                  )}
+                </div>
               </div>
-            </div>
-            <div className="text-[11px] text-neutral-500 pt-1 border-t border-neutral-100">
-              <span className="font-medium text-neutral-700">修改理由：</span>
-              {item.reason}
-            </div>
-          </Card>
-        ))}
+              <div className="text-[11px] text-neutral-500 pt-1 border-t border-neutral-100">
+                <span className="font-medium text-neutral-700">修改理由：</span>
+                {item.reason}
+              </div>
+              {!isEditing && (
+                <div className="flex items-center gap-2 pt-1">
+                  <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => startEdit(item)}>
+                    <Pencil className="h-3 w-3" /> 微调文案
+                  </Button>
+                  {canRevert(item) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs text-neutral-600"
+                      onClick={() => updateOptimizedItem(item.id, { reverted: !isReverted })}
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      {isReverted ? "重新采纳改写" : "还原保留原句"}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </Card>
+          );
+        })}
       </div>
 
       {/* Desktop Table View (hidden on mobile) */}
       <Card className="hidden sm:block mb-6 overflow-hidden">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm">
-            修改对照表
-            <Badge variant="secondary" className="ml-2 font-normal">
+        <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <span>修改对照表</span>
+            <Badge variant="secondary" className="font-normal">
               {STYLE_LABELS[optimizeStyle]}
             </Badge>
           </CardTitle>
+          <span className="text-xs text-neutral-500">
+            已采纳 {optimizedItems.filter((i) => !i.reverted).length} / {optimizedItems.length} 项优化
+          </span>
         </CardHeader>
         <CardContent className="p-0 pb-2 overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="w-[100px]">模块</TableHead>
-                <TableHead className="min-w-[180px]">修改前</TableHead>
-                <TableHead className="min-w-[180px]">修改后</TableHead>
+                <TableHead className="min-w-[170px]">修改前</TableHead>
+                <TableHead className="min-w-[210px]">修改后（可微调）</TableHead>
                 <TableHead className="min-w-[120px]">修改理由</TableHead>
                 <TableHead className="min-w-[120px]">风险提示</TableHead>
+                <TableHead className="w-[120px]">操作</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {optimizedItems.map((item: import("@/types/resume").OptimizedItem) => (
-                <TableRow key={item.id}>
-                  <TableCell className="font-medium">{item.section}</TableCell>
-                  <TableCell className="text-neutral-500">{item.before}</TableCell>
-                  <TableCell className="text-neutral-900">{item.after}</TableCell>
-                  <TableCell className="text-neutral-600">{item.reason}</TableCell>
-                  <TableCell>
-                    <span className="text-amber-700">{item.riskWarning}</span>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {optimizedItems.map((item) => {
+                const isEditing = editingId === item.id;
+                const isReverted = Boolean(item.reverted);
+                return (
+                  <TableRow key={item.id} className={cn(isReverted && "bg-neutral-50/70")}>
+                    <TableCell className="font-medium align-top">
+                      <div className="space-y-1">
+                        <div>{item.section}</div>
+                        <Badge variant={isReverted ? "secondary" : "success"} className="text-[10px] font-normal">
+                          {isReverted ? "保留原句" : "已采纳"}
+                        </Badge>
+                      </div>
+                    </TableCell>
+                    <TableCell className={cn("align-top", isReverted ? "text-neutral-900 font-medium" : "text-neutral-500")}>
+                      {item.before}
+                    </TableCell>
+                    <TableCell className={cn("align-top", isReverted ? "text-neutral-400 line-through" : "text-neutral-900")}>
+                      {isEditing ? (
+                        <div className="space-y-2">
+                          <Textarea
+                            className="min-h-[84px] text-xs bg-white"
+                            value={draftAfter}
+                            onChange={(e) => setDraftAfter(e.target.value)}
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                              onClick={() => saveEdit(item.id)}
+                            >
+                              <Check className="h-3 w-3" /> 保存
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs"
+                              onClick={() => setEditingId(null)}
+                            >
+                              <X className="h-3 w-3" /> 取消
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        item.after
+                      )}
+                    </TableCell>
+                    <TableCell className="text-neutral-600 align-top">{item.reason}</TableCell>
+                    <TableCell className="align-top">
+                      <span className="text-amber-700">{item.riskWarning}</span>
+                    </TableCell>
+                    <TableCell className="align-top">
+                      {!isEditing && (
+                        <div className="flex flex-col gap-1.5">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-[11px] justify-start px-2"
+                            onClick={() => startEdit(item)}
+                          >
+                            <Pencil className="h-3 w-3 mr-1 text-blue-600" />
+                            微调文案
+                          </Button>
+                          {canRevert(item) && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 text-[11px] justify-start px-2 text-neutral-600 hover:text-neutral-900"
+                              onClick={() => updateOptimizedItem(item.id, { reverted: !isReverted })}
+                            >
+                              <RotateCcw className="h-3 w-3 mr-1" />
+                              {isReverted ? "重新采纳" : "保留原句"}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </CardContent>

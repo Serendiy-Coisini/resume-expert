@@ -7,3 +7,9 @@ resume-design-main
 .DS_Store
 .zcode/
 backups/
+*.backup-*
+.tmp-*/
+tmp/
+output/
+.superpowers/
+全景综合报告/

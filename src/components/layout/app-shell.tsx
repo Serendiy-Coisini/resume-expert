@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, X } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, Sparkles, X } from "lucide-react";
 import { useIsStorageVolatile } from "@/lib/safe-storage";
 import dynamic from "next/dynamic";
 import { TopNav } from "./top-nav";
@@ -22,7 +23,9 @@ const ExportStep = dynamic(() => import("@/components/steps/export-step").then((
 export function AppShell() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [storageWarningDismissed, setStorageWarningDismissed] = useState(false);
+  const [mockBannerDismissed, setMockBannerDismissed] = useState(false);
   const currentStep = useResumeStore((state) => state.currentStep);
+  const aiMode = useResumeStore((state) => state.aiMode);
   const isVolatile = useIsStorageVolatile();
 
   const renderStep = () => {
@@ -91,6 +94,32 @@ export function AppShell() {
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
+              </div>
+            )}
+            {aiMode === "mock" && currentStep !== "input" && !mockBannerDismissed && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/80 px-4 py-2.5 text-xs text-blue-900 shadow-2xs">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 shrink-0 text-blue-600" />
+                  <span>
+                    <strong>当前为离线 Mock 演示模式</strong>：诊断评分与建议为离线演示范例（已尽量保留您输入的简历事实）。配置 API Key 后即可启用针对您简历与目标 JD 的真实大模型深度分析。
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href="/settings"
+                    className="rounded-md bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 transition-colors"
+                  >
+                    前往配置 AI Key
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setMockBannerDismissed(true)}
+                    className="rounded p-1 hover:bg-blue-100 text-blue-600 cursor-pointer"
+                    title="关闭提示"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             )}
             <StepErrorBoundary stepId={currentStep}>

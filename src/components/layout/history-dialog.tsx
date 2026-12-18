@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { History, RotateCcw, Trash2 } from "lucide-react";
+import { BookmarkPlus, Check, History, RotateCcw, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,10 +29,22 @@ function formatTime(ts: number): string {
 
 export function HistoryDialog() {
   const [open, setOpen] = useState(false);
+  const [justArchived, setJustArchived] = useState(false);
   const sessions = useHistoryStore((s) => s.sessions);
   const deleteSession = useHistoryStore((s) => s.deleteSession);
   const clearAll = useHistoryStore((s) => s.clearAll);
   const restoreFromHistory = useResumeStore((s) => s.restoreFromHistory);
+  const archiveCurrentSession = useResumeStore((s) => s.archiveCurrentSession);
+  const currentSessionId = useResumeStore((s) => s.sessionId);
+  const canArchiveCurrent = useResumeStore(
+    (s) => Boolean(s.analysisResult && s.userInput.jobDescription.trim())
+  );
+
+  const handleSaveSnapshot = () => {
+    archiveCurrentSession();
+    setJustArchived(true);
+    setTimeout(() => setJustArchived(false), 2000);
+  };
 
   const handleRestore = (id: string) => {
     const session = sessions.find((s) => s.id === id);
@@ -56,9 +69,32 @@ export function HistoryDialog() {
       </DialogTrigger>
       <DialogContent className="max-w-xl text-neutral-900">
         <DialogHeader>
-          <DialogTitle className="text-left text-lg font-bold text-neutral-900">历史分析记录</DialogTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+            <DialogTitle className="text-left text-lg font-bold text-neutral-900">历史分析记录</DialogTitle>
+            {canArchiveCurrent && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSaveSnapshot}
+                className="h-7 text-xs gap-1 border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100"
+              >
+                {justArchived ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    已保存快照
+                  </>
+                ) : (
+                  <>
+                    <BookmarkPlus className="h-3.5 w-3.5" />
+                    保存当前快照
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
           <DialogDescription className="text-left text-xs sm:text-sm text-neutral-600">
-            开始新的分析或重新开始时会自动保存当前分析，最多保留 20 条。
+            可随时手动保存当前版本快照；开启新分析或重置时也会自动存档，最多保留 20 条。
           </DialogDescription>
         </DialogHeader>
 
@@ -79,9 +115,16 @@ export function HistoryDialog() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-neutral-900">
-                          {session.targetRole || "未命名岗位"}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-sm font-semibold text-neutral-900">
+                            {session.targetRole || "未命名岗位"}
+                          </p>
+                          {session.id === currentSessionId && (
+                            <Badge variant="secondary" className="text-[10px] py-0 px-1.5 shrink-0">
+                              当前会话
+                            </Badge>
+                          )}
+                        </div>
                         <p className="mt-1 line-clamp-2 text-xs text-neutral-600 leading-relaxed">
                           {session.jdExcerpt}
                         </p>

@@ -63,7 +63,7 @@ export const ANALYSIS_JSON_SCHEMA = `{
     "purpose": string,
     "userAnswer": "",
     "presetBullet": "AI 根据岗位 JD 提出的参考 Bullet 范例（动词开头+STAR法则+数据框架）",
-    "generatedBullet": "同 presetBullet 范例"
+    "generatedBullet": ""
   }],
   "optimizedItems": [{
     "id": string,
@@ -148,7 +148,7 @@ export const ANALYSIS_CORE_SCHEMA = `{
     "purpose": string,
     "userAnswer": "",
     "presetBullet": "AI 根据岗位 JD 拟定的标准参考 Bullet 范例（动词开头+STAR法则+建议量化框架）",
-    "generatedBullet": "AI 根据岗位 JD 拟定的标准参考 Bullet 范例（同 presetBullet，绝勿留空）"
+    "generatedBullet": ""
   }]
 }`;
 
@@ -245,11 +245,11 @@ ${buildInputContext(input)}
     "purpose": string,
     "userAnswer": "",
     "presetBullet": "AI 根据岗位 JD 拟定的标准参考 Bullet 范例（动词开头+STAR法则+建议量化框架）",
-    "generatedBullet": "AI 根据岗位 JD 拟定的标准参考 Bullet 范例（同 presetBullet，绝勿留空）"
+    "generatedBullet": ""
   }]
 }
 
-要求：followUpQuestions 5-7 条，id 为 fu-1...；matchItems 6-8 条。特别注意：每条 followUpQuestion 的 presetBullet 与 generatedBullet 必须填入结合该岗位 JD 拟定好的【参考 Bullet 范例】，包含建议量化成果，切勿输出空字符串！`;
+要求：followUpQuestions 5-7 条，id 为 fu-1...；matchItems 6-8 条。特别注意：每条 followUpQuestion 的 presetBullet 必须填入结合该岗位 JD 拟定好的【参考 Bullet 范例】，包含建议量化成果，切勿输出空字符串！`;
 }
 
 export function buildAnalyzeOutputPrompt(

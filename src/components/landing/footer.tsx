@@ -116,7 +116,7 @@ export function Footer() {
           <p className="flex items-start gap-1.5">
             <span className="text-slate-400 font-bold shrink-0">* 隐私与安全：</span>
             <span>
-              系统内置 PII（个人身份标识）前置脱敏保护，敏感个人信息在传输前被自动隐藏。用户设置的 API Key 均保存在本地存储或指定环境变量中，简历数据绝不转售或提交给公共数据集训练。
+              系统内置 PII（个人身份标识）前置脱敏保护，启用后可按规则替换识别到的姓名、联系方式等敏感信息并提供发送预览。用户配置的 API Key 仅保存在当前浏览器或部署环境变量中；本应用自身不落盘存储或转售简历数据，第三方模型调用的数据处理遵循您所选模型服务商的隐私政策。
             </span>
           </p>
         </div>

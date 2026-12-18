@@ -19,22 +19,31 @@ const PROVIDERS = [
     label: "推荐 · 性价比最高",
     baseUrl: "https://api.deepseek.com/v1",
     model: "deepseek-chat",
+    recommendedModels: [
+      { id: "deepseek-chat", tag: "DeepSeek-V3 (推荐·高速稳定)" },
+      { id: "deepseek-reasoner", tag: "DeepSeek-R1 (深度推理)" },
+    ],
     provider: "openai",
     guideUrl: "https://platform.deepseek.com/api_keys",
     guideSteps: ["打开 platform.deepseek.com 并注册", "登录后进入 API Keys 页面", "点击「创建 API Key」", "复制生成的密钥粘贴到下方"],
-    freeQuota: "注册即送 500 万 Token 免费额度",
+    freeQuota: "赠送额度与计费以服务商官网为准",
     bgColor: "bg-blue-500/10 border-blue-500/30 hover:border-blue-400",
   },
   {
     id: "siliconflow",
     name: "硅基流动 (SiliconFlow)",
-    label: "部分模型完全免费",
+    label: "提供多种模型",
     baseUrl: "https://api.siliconflow.cn/v1",
     model: "Qwen/Qwen2.5-7B-Instruct",
+    recommendedModels: [
+      { id: "Qwen/Qwen2.5-7B-Instruct", tag: "Qwen2.5-7B (轻量极速)" },
+      { id: "Qwen/Qwen2.5-72B-Instruct", tag: "Qwen2.5-72B (旗舰质量)" },
+      { id: "deepseek-ai/DeepSeek-V3", tag: "DeepSeek-V3" },
+    ],
     provider: "openai",
     guideUrl: "https://cloud.siliconflow.cn/account/ak",
     guideSteps: ["打开 cloud.siliconflow.cn 并注册", "进入 账户 → API 密钥", "创建新密钥", "复制密钥粘贴到下方"],
-    freeQuota: "多个开源模型完全免费调用",
+    freeQuota: "可用模型与计费以服务商官网为准",
     bgColor: "bg-purple-500/10 border-purple-500/30 hover:border-purple-400",
   },
   {
@@ -43,10 +52,14 @@ const PROVIDERS = [
     label: "全球最强模型",
     baseUrl: "https://api.openai.com/v1",
     model: "gpt-4o-mini",
+    recommendedModels: [
+      { id: "gpt-4o-mini", tag: "GPT-4o mini (推荐·高性价比)" },
+      { id: "gpt-4o", tag: "GPT-4o (旗舰全能)" },
+    ],
     provider: "openai",
     guideUrl: "https://platform.openai.com/api-keys",
     guideSteps: ["打开 platform.openai.com", "登录 OpenAI 账号", "进入 API Keys 页面", "创建新的 Secret Key 并复制"],
-    freeQuota: "新账号赠送 $5 免费额度",
+    freeQuota: "开户及计费规则以服务商官网为准",
     bgColor: "bg-emerald-500/10 border-emerald-500/30 hover:border-emerald-400",
   },
   {
@@ -54,11 +67,15 @@ const PROVIDERS = [
     name: "月之暗面 (Kimi)",
     label: "国产优质模型",
     baseUrl: "https://api.moonshot.cn/v1",
-    model: "moonshot-v1-8k",
+    model: "moonshot-v1-32k",
+    recommendedModels: [
+      { id: "moonshot-v1-32k", tag: "moonshot-v1-32k (推荐·长简历防截断)" },
+      { id: "moonshot-v1-128k", tag: "moonshot-v1-128k (超长上下文)" },
+    ],
     provider: "openai",
     guideUrl: "https://platform.moonshot.cn/console/api-keys",
     guideSteps: ["打开 platform.moonshot.cn", "注册并登录", "进入 API 管理页面", "新建密钥并复制"],
-    freeQuota: "新用户赠送 15 元额度",
+    freeQuota: "赠送额度与计费以服务商官网为准",
     bgColor: "bg-amber-500/10 border-amber-500/30 hover:border-amber-400",
   },
   {
@@ -67,6 +84,7 @@ const PROVIDERS = [
     label: "高级用户",
     baseUrl: "",
     model: "",
+    recommendedModels: [] as { id: string; tag: string }[],
     provider: "openai",
     guideUrl: "",
     guideSteps: [],
@@ -78,6 +96,8 @@ const PROVIDERS = [
 export default function SettingsPage() {
   const {
     config: storedConfig,
+    forceMock,
+    setForceMock,
     setConfig: setStoredConfig,
     resetConfig: resetStoredConfig,
     rememberCredentials,
@@ -111,6 +131,7 @@ export default function SettingsPage() {
   }, [storedConfig, initialized]);
 
   const provider = PROVIDERS.find((p) => p.id === selectedProvider);
+  const resolvedModel = (customModel.trim() || provider?.model || "").trim();
 
   const handleTest = async () => {
     if (!apiKey.trim()) return;
@@ -118,14 +139,14 @@ export default function SettingsPage() {
     setTestResult(null);
     try {
       const baseUrl = selectedProvider === "custom" ? customBaseUrl : provider?.baseUrl;
-      const model = selectedProvider === "custom" ? customModel : provider?.model;
+      const model = resolvedModel;
       const res = await fetch("/api/settings/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ apiKey: apiKey.trim(), baseUrl, model }),
       });
       const data = await res.json();
-      setTestResult({ success: data.success, message: data.success ? "连接成功！AI 服务可正常使用" : data.error || "连接失败" });
+      setTestResult({ success: data.success, message: data.success ? data.message || "连接成功！AI 服务可正常使用" : data.error || "连接失败" });
     } catch {
       setTestResult({ success: false, message: "网络请求失败，请检查网络" });
     } finally {
@@ -162,7 +183,7 @@ export default function SettingsPage() {
     setSaving(true);
     try {
       const baseUrl = selectedProvider === "custom" ? customBaseUrl : provider?.baseUrl;
-      const model = selectedProvider === "custom" ? customModel : provider?.model;
+      const model = resolvedModel;
       const providerType = provider?.provider || "openai";
 
       // Persist non-sensitive model settings; credentials follow the user's storage choice.
@@ -210,12 +231,48 @@ export default function SettingsPage() {
           </div>
           <h1 className="text-3xl md:text-4xl font-black text-slate-50">配置你的 AI 大模型</h1>
           <p className="text-slate-300 text-lg mt-3 max-w-2xl mx-auto">
-            选择一个 AI 服务商，填入你自己的 API Key，即可无限使用简历分析与重构优化功能
+             选择 AI 服务商并填入你自己的 API Key。模型调用可能另外收费，具体额度与价格以服务商官网为准。
           </p>
           <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
             <span>配置保存在当前浏览器；调用时经本应用服务端内存转发给所选模型服务商，不写入服务端磁盘。</span>
           </div>
+        </div>
+
+        {/* Active Mode Status & Quick Mock Toggle */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-700 bg-slate-900/70 p-4 text-sm">
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${
+                !forceMock && (storedConfig.apiKey?.trim() || storedConfig.serverAccessToken?.trim())
+                  ? "bg-emerald-400 animate-pulse"
+                  : "bg-amber-400"
+              }`}
+            />
+            <div>
+              <span className="font-bold text-slate-100">
+                当前运行模式：
+                {forceMock
+                  ? "离线 Mock 演示模式（已暂停真实调用）"
+                  : storedConfig.apiKey?.trim()
+                    ? `真实 AI 模式 (${storedConfig.providerId || "custom"} · ${storedConfig.model || "默认模型"})`
+                    : storedConfig.serverAccessToken?.trim()
+                      ? "部署方共享模型模式"
+                      : "离线 Mock 演示模式（尚未保存 API Key）"}
+              </span>
+            </div>
+          </div>
+          {(storedConfig.apiKey?.trim() || storedConfig.serverAccessToken?.trim()) && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setForceMock(!forceMock)}
+              className="border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700 text-xs"
+            >
+              {forceMock ? "恢复真实 AI 模式" : "临时切至 Mock 模式（保留密钥）"}
+            </Button>
+          )}
         </div>
 
         {/* Step 1: Select Provider */}
@@ -246,7 +303,14 @@ export default function SettingsPage() {
             {PROVIDERS.map((p) => (
               <button
                 key={p.id}
-                onClick={() => { setSelectedProvider(p.id); setTestResult(null); setSaved(false); setShowGuide(true); }}
+                onClick={() => {
+                  setSelectedProvider(p.id);
+                  setCustomModel(p.model);
+                  if (p.baseUrl) setCustomBaseUrl(p.baseUrl);
+                  setTestResult(null);
+                  setSaved(false);
+                  setShowGuide(true);
+                }}
                 className={`text-left p-5 rounded-xl border-2 transition-all ${
                   selectedProvider === p.id
                     ? p.bgColor.replace("hover:", "") + " ring-1 ring-blue-500/50"
@@ -330,23 +394,53 @@ export default function SettingsPage() {
                 </button>
               </div>
 
-              {/* Custom provider extra fields */}
+              {/* Custom provider base URL */}
               {selectedProvider === "custom" && (
-                <>
-                  <Input
-                    value={customBaseUrl}
-                    onChange={(e) => setCustomBaseUrl(e.target.value)}
-                    placeholder="API Base URL (例如 https://api.example.com/v1)"
-                    className="bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500 h-12 text-sm"
-                  />
-                  <Input
-                    value={customModel}
-                    onChange={(e) => setCustomModel(e.target.value)}
-                    placeholder="模型名称 (例如 gpt-4o-mini)"
-                    className="bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500 h-12 text-sm"
-                  />
-                </>
+                <Input
+                  value={customBaseUrl}
+                  onChange={(e) => setCustomBaseUrl(e.target.value)}
+                  placeholder="API Base URL (例如 https://api.example.com/v1)"
+                  className="bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500 h-12 text-sm"
+                />
               )}
+
+              {/* Model selection & override for all providers */}
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between text-xs text-slate-300">
+                  <span className="font-semibold">模型名称（可点选推荐模型或手动输入任意兼容模型 ID）</span>
+                </div>
+                {provider && provider.recommendedModels.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {provider.recommendedModels.map((m) => {
+                      const active = resolvedModel === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            setCustomModel(m.id);
+                            setTestResult(null);
+                            setSaved(false);
+                          }}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-medium border transition-all cursor-pointer ${
+                            active
+                              ? "bg-blue-600/25 border-blue-400 text-blue-200"
+                              : "bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500"
+                          }`}
+                        >
+                          {m.tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <Input
+                  value={customModel}
+                  onChange={(e) => setCustomModel(e.target.value)}
+                  placeholder={provider?.model ? `默认: ${provider.model}` : "模型名称 (例如 gpt-4o-mini)"}
+                  className="bg-slate-900 border-slate-700 text-slate-100 placeholder:text-slate-500 h-11 font-mono text-sm"
+                />
+              </div>
             </div>
           </div>
         )}
@@ -429,7 +523,7 @@ export default function SettingsPage() {
             </div>
             <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800">
               <div className="font-bold text-slate-200">Q: 使用自己的 API Key 大概需要多少费用？</div>
-              <div className="text-slate-300 mt-1">A: 深度分析一份完整简历（包括 JD 拆解、缺口分析、启发式追问与 STAR 改写）大约消耗 3000~6000 Token。以 DeepSeek 为例，单次分析成本仅约 0.01~0.03 元，非常便宜！</div>
+               <div className="text-slate-300 mt-1">A: 费用取决于你选择的服务商、模型、输入内容长度及调用次数；有些服务商可能要求先充值。本软件不包含模型额度，请在服务商官网查看实时价格和余额。</div>
             </div>
             <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800">
               <div className="font-bold text-slate-200">Q: 我的 API Key 安全吗？会泄露给第三方吗？</div>

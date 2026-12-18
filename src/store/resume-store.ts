@@ -71,6 +71,7 @@ interface ResumeStore {
   resultRevision: number;
 
   setUserInput: (input: Partial<UserInput>) => void;
+  setAvatarUrl: (avatarUrl: string) => void;
   setEnablePIIMasking: (enabled: boolean) => void;
   setAnalysisStage: (stage: AnalysisStageInfo | null) => void;
   updatePartialAnalysisResult: (partial: Partial<AnalysisResult>) => void;
@@ -81,6 +82,8 @@ interface ResumeStore {
   setAnalyzing: (analyzing: boolean) => void;
   setAnalysisResult: (result: AnalysisResult) => void;
   patchAnalysisResult: (patch: Partial<AnalysisResult>, expectedSessionId?: string, expectedRevision?: number) => boolean;
+  updateFinalResume: (resume: import("@/types/resume").FinalResume, lang?: "zh" | "en") => void;
+  updateOptimizedItem: (id: string, patch: { after?: string; reverted?: boolean }) => void;
   setAnalysisError: (error: string | null) => void;
   setAiMode: (mode: AIMode | null) => void;
   setOptimizeStyle: (style: OptimizeStyle) => void;
@@ -196,6 +199,44 @@ export const useResumeStore = create<ResumeStore>()(
         }),
 
       setEnablePIIMasking: (enabled) => set({ enablePIIMasking: enabled }),
+
+      setAvatarUrl: (avatarUrl) =>
+        set((state) => {
+          const patchResumeAvatar = (res?: import("@/types/resume").FinalResume) =>
+            res
+              ? {
+                  ...res,
+                  personalInfo: {
+                    ...(res.personalInfo || { name: "", email: "", phone: "", location: "" }),
+                    avatarUrl,
+                  },
+                }
+              : res;
+
+          return {
+            userInput: { ...state.userInput, avatarUrl },
+            analysisResult: state.analysisResult
+              ? {
+                  ...state.analysisResult,
+                  finalResume: patchResumeAvatar(state.analysisResult.finalResume)!,
+                  ...(state.analysisResult.englishResume
+                    ? { englishResume: patchResumeAvatar(state.analysisResult.englishResume) }
+                    : {}),
+                }
+              : null,
+            partialAnalysisResult: state.partialAnalysisResult
+              ? {
+                  ...state.partialAnalysisResult,
+                  ...(state.partialAnalysisResult.finalResume
+                    ? { finalResume: patchResumeAvatar(state.partialAnalysisResult.finalResume) }
+                    : {}),
+                  ...(state.partialAnalysisResult.englishResume
+                    ? { englishResume: patchResumeAvatar(state.partialAnalysisResult.englishResume) }
+                    : {}),
+                }
+              : null,
+          };
+        }),
 
       setAnalysisStage: (stage) => set({ analysisStage: stage }),
 
@@ -313,6 +354,95 @@ Axure · Figma · Python (数据分析) · SQL · Prompt Optimization · LangCha
         return true;
       },
 
+      updateFinalResume: (resume, lang = "zh") =>
+        set((state) => {
+          const target = state.analysisResult || state.partialAnalysisResult;
+          if (!target) return state;
+          const patch =
+            lang === "en"
+              ? { englishResume: resume }
+              : {
+                  finalResume: resume,
+                  // If Chinese resume changes and no custom English resume was manually edited yet, keep existing englishResume if present
+                };
+          return {
+            resultRevision: state.resultRevision + 1,
+            analysisResult: state.analysisResult
+              ? { ...state.analysisResult, ...patch }
+              : null,
+            partialAnalysisResult: state.partialAnalysisResult
+              ? { ...state.partialAnalysisResult, ...patch }
+              : null,
+          };
+        }),
+
+      updateOptimizedItem: (id, patch) =>
+        set((state) => {
+          const target = state.analysisResult || state.partialAnalysisResult;
+          if (!target || !target.optimizedItems) return state;
+
+          const existing = target.optimizedItems.find((item) => item.id === id);
+          if (!existing) return state;
+
+          const prevEffective = (existing.reverted ? existing.before : existing.after).trim();
+          const nextAfter = patch.after !== undefined ? patch.after : existing.after;
+          const nextReverted = patch.reverted !== undefined ? patch.reverted : Boolean(existing.reverted);
+          const nextEffective = (nextReverted ? existing.before : nextAfter).trim();
+
+          const updatedItems = target.optimizedItems.map((item) =>
+            item.id === id ? { ...item, after: nextAfter, reverted: nextReverted } : item
+          );
+
+          let updatedResume = target.finalResume;
+          if (updatedResume && prevEffective && nextEffective && prevEffective !== nextEffective) {
+            const isSummarySection =
+              existing.section.includes("职业摘要") ||
+              existing.section.includes("个人优势") ||
+              existing.section.includes("总结");
+
+            if (isSummarySection && updatedResume.summary.trim() === prevEffective) {
+              updatedResume = { ...updatedResume, summary: nextEffective };
+            } else {
+              const allBullets = [
+                ...(updatedResume.workExperience || []).flatMap((w) => w.bullets),
+                ...(updatedResume.projectExperience || []).flatMap((p) => p.bullets),
+              ];
+              const matchCount = allBullets.filter((b) => b.trim() === prevEffective).length;
+              if (matchCount === 1) {
+                updatedResume = {
+                  ...updatedResume,
+                  workExperience: (updatedResume.workExperience || []).map((w) => ({
+                    ...w,
+                    bullets: w.bullets.map((b) => (b.trim() === prevEffective ? nextEffective : b)),
+                  })),
+                  projectExperience: (updatedResume.projectExperience || []).map((p) => ({
+                    ...p,
+                    bullets: p.bullets.map((b) => (b.trim() === prevEffective ? nextEffective : b)),
+                  })),
+                };
+              }
+            }
+          }
+
+          return {
+            resultRevision: state.resultRevision + 1,
+            analysisResult: state.analysisResult
+              ? {
+                  ...state.analysisResult,
+                  optimizedItems: updatedItems,
+                  ...(updatedResume ? { finalResume: updatedResume } : {}),
+                }
+              : null,
+            partialAnalysisResult: state.partialAnalysisResult
+              ? {
+                  ...state.partialAnalysisResult,
+                  optimizedItems: updatedItems,
+                  ...(updatedResume ? { finalResume: updatedResume } : {}),
+                }
+              : null,
+          };
+        }),
+
       setAnalysisError: (error) => set({ analysisError: error }),
 
       setAiMode: (mode) => set({ aiMode: mode }),
@@ -386,11 +516,6 @@ Axure · Figma · Python (数据分析) · SQL · Prompt Optimization · LangCha
           return "disabled";
         }
 
-        // Sequential step locking: user cannot jump past maxReachedStepIndex + 1
-        if (stepIdx > maxReachedStepIndex + 1) {
-          return "disabled";
-        }
-
         return stepIdx <= maxReachedStepIndex ? "completed" : "pending";
       },
 
@@ -429,7 +554,14 @@ Axure · Figma · Python (数据分析) · SQL · Prompt Optimization · LangCha
           partialAnalysisResult: null,
           analysisError: null,
           optimizeStyle: "concise" as OptimizeStyle,
-          selectedTemplate: "classic" as import("@/types/resume").TemplateId,
+          selectedTemplate: "modern-sidebar" as import("@/types/resume").TemplateId,
+          templateOptions: {
+            themeColor: "#1e3a8a",
+            avatarShape: "rectangle",
+            enableSmartPagination: true,
+            density: "normal",
+            pageMargin: "normal",
+          },
           customTemplateHTML: DEFAULT_CUSTOM_TEMPLATE_HTML,
           copied: false,
           maxReachedStepIndex: 0,
@@ -495,8 +627,14 @@ Axure · Figma · Python (数据分析) · SQL · Prompt Optimization · LangCha
         return {
           userInput: safeUserInput as typeof state.userInput,
           currentStep: state.currentStep,
+          enablePIIMasking: state.enablePIIMasking,
           analysisResult: safeAnalysisResult,
           optimizeStyle: state.optimizeStyle,
+          selectedTemplate: state.selectedTemplate,
+          templateOptions: state.templateOptions,
+          ...(state.customTemplateHTML && state.customTemplateHTML.length <= 200_000
+            ? { customTemplateHTML: state.customTemplateHTML }
+            : {}),
           maxReachedStepIndex: state.maxReachedStepIndex,
           sessionId: state.sessionId,
           inputRevision: state.inputRevision,

@@ -21,8 +21,8 @@ export const LegoDesigner: React.FC<LegoDesignerProps> = ({
   isFullScreen: propIsFullScreen,
   onToggleFullScreen: propOnToggleFullScreen,
 }) => {
-  const { schema, setSchema, setScale, sourceKey } = useLegoDesignerStore(useShallow((state) => ({
-    schema: state.schema, setSchema: state.setSchema, setScale: state.setScale, sourceKey: state.sourceKey,
+  const { schema, setSchema, setScale, sourceKey, acknowledgeCurrentSource } = useLegoDesignerStore(useShallow((state) => ({
+    schema: state.schema, setSchema: state.setSchema, setScale: state.setScale, sourceKey: state.sourceKey, acknowledgeCurrentSource: state.acknowledgeCurrentSource,
   })));
   const { userInput, analysisResult, partialAnalysisResult, selectedTemplate, templateOptions, customTemplateHTML } = useResumeStore(useShallow((state) => ({
     userInput: state.userInput,
@@ -166,16 +166,48 @@ export const LegoDesigner: React.FC<LegoDesignerProps> = ({
     <div ref={containerRef} className={containerClasses}>
       {staleCanvas ? (
         <div className="flex flex-col items-center justify-center gap-4 p-8 h-full text-slate-800 bg-slate-50">
-          <p className="font-semibold">当前简历已变化，原画布尚未同步。</p>
-          <p className="text-sm">同步会替换原画布的手工排版；可以先下载备份。</p>
-          <button className="rounded border px-4 py-2" onClick={() => {
-            const url = URL.createObjectURL(new Blob([JSON.stringify(schema)], { type: 'application/json' }));
-            const link = document.createElement('a'); link.href = url; link.download = '原画布备份.json'; link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          }}>下载原画布备份</button>
-          <button className="rounded bg-indigo-600 text-white px-4 py-2" onClick={() => {
-            setSchema(buildLegoSchemaFromResume(userInput, effectiveAnalysisResult, selectedTemplate, templateOptions, customTemplateHTML), true);
-          }}>同步当前简历</button>
+          <div className="max-w-md w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-lg text-center space-y-4">
+            <div className="space-y-1.5">
+              <p className="font-bold text-base text-slate-900">检测到简历内容已更新，原画布尚未同步</p>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                同步最新简历将使用新数据重新生成画布（会替换原有手工微调）；若您希望继续修改之前的积木排版，可选择保留原画布或先下载 JSON 备份。
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                className="w-full sm:w-auto rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-4 py-2.5 shadow-xs transition-colors cursor-pointer"
+                onClick={() => {
+                  setSchema(buildLegoSchemaFromResume(userInput, effectiveAnalysisResult, selectedTemplate, templateOptions, customTemplateHTML), true);
+                }}
+              >
+                同步最新简历
+              </button>
+              <button
+                type="button"
+                className="w-full sm:w-auto rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold px-4 py-2.5 transition-colors cursor-pointer"
+                onClick={() => {
+                  acknowledgeCurrentSource();
+                }}
+              >
+                保留原画布继续编辑
+              </button>
+              <button
+                type="button"
+                className="w-full sm:w-auto rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-medium px-3.5 py-2.5 transition-colors cursor-pointer"
+                onClick={() => {
+                  const url = URL.createObjectURL(new Blob([JSON.stringify(schema)], { type: 'application/json' }));
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = '原画布备份.json';
+                  link.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}
+              >
+                下载原画布备份
+              </button>
+            </div>
+          </div>
         </div>
       ) : <>
       <Toolbar

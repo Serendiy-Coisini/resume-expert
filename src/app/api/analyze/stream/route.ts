@@ -7,6 +7,7 @@ import { runLLMResumeAnalysisStream } from "@/services/ai/resumeAgent.llm";
 import type { AnalysisResult } from "@/types/resume";
 
 export const runtime = "nodejs";
+export const maxDuration = 180;
 
 export async function POST(request: Request) {
   try {
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
 
     const config = getAIConfig(request);
     const mode = config.mode;
-    const analysisSignal = AbortSignal.any([request.signal, AbortSignal.timeout(90_000)]);
+    const analysisSignal = AbortSignal.any([request.signal, AbortSignal.timeout(180_000)]);
     const encoder = new TextEncoder();
 
     const stream = new ReadableStream({

@@ -4,7 +4,7 @@
 
 **基于目标岗位 JD 的 AI 简历诊断、启发式追问与 STAR 重构 Agent Web 应用**
 
-![Next.js](https://img.shields.io/badge/Next.js-15.5-black?style=for-the-badge&logo=next.js)
+![Next.js](https://img.shields.io/badge/Next.js-15.2+-black?style=for-the-badge&logo=next.js)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?style=for-the-badge&logo=typescript)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v3-06B6D4?style=for-the-badge&logo=tailwindcss)
 ![Zustand](https://img.shields.io/badge/Zustand-State_Management-764ABC?style=for-the-badge)
@@ -170,7 +170,7 @@ PDF、Word 和 OCR 在独立 Node 子进程处理：最多 2 个并发解析、4
 | **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat` | 推荐，性价比高，理解力极强 |
 | **硅基流动 (SiliconFlow)** | `https://api.siliconflow.cn/v1` | `Qwen/Qwen2.5-7B-Instruct` | 部分开源模型完全免费调用 |
 | **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` | 全球通用顶级大模型 |
-| **月之暗面 (Kimi)** | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` | 国产优质文本模型 |
+| **月之暗面 (Kimi)** | `https://api.moonshot.cn/v1` | `moonshot-v1-32k` | 国产优质长上下文文本模型 |
 | **自定义兼容 Endpoint** | `https://your-custom-domain/v1` | 自定义模型名 | 适用于自建中转服务或私有化部署 |
 
 ---
@@ -192,7 +192,7 @@ resume-expert/
 │   ├── components/
 │   │   ├── legoDesigner/        # 积木排版设计器核心组件 (画布、图层、属性面板)
 │   │   ├── shared/              # 共享 UI 组件 (模板选择器、对照卡片等)
-│   │   ├── steps/               # 诊断流程 8 大步骤视图组件 (输入/JD分析/诊断/匹配度/追问/重构/模板/导出)
+│   │   ├── steps/               # 诊断流程 8 大步骤视图组件 (输入/JD解析/诊断/匹配/追问/优化/面试准备/最终导出)
 │   │   └── ui/                  # 基础 UI 库组件 (Button, Dialog, Input 等)
 │   ├── lib/
 │   │   ├── ai/                  # AI Prompt 模版、数据 Schema 与解析工具

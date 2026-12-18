@@ -14,14 +14,29 @@ import type { FinalResume } from "@/types/resume";
 
 interface DocxExportOptions {
   themeColor?: string;
+  lang?: "zh" | "en";
+}
+
+function normalizeDocxHexColor(rawColor?: string, fallback = "1E3A8A"): string {
+  const cleaned = (rawColor || "").trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return cleaned.toUpperCase();
+  }
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    return cleaned
+      .split("")
+      .map((ch) => ch + ch)
+      .join("")
+      .toUpperCase();
+  }
+  return fallback;
 }
 
 /**
  * Creates a section heading paragraph with styled bottom border and primary accent color.
  */
-function createSectionHeader(title: string, colorHex: string): Paragraph {
-  // Convert #1e3a8a -> 1E3A8A for docx
-  const cleanColor = colorHex.replace("#", "").toUpperCase();
+function createSectionHeader(title: string, colorHex: string, fontFamily: string): Paragraph {
+  const cleanColor = normalizeDocxHexColor(colorHex);
   return new Paragraph({
     spacing: { before: 240, after: 120 },
     border: {
@@ -38,7 +53,7 @@ function createSectionHeader(title: string, colorHex: string): Paragraph {
         bold: true,
         size: 24, // 12pt
         color: cleanColor,
-        font: "Microsoft YaHei",
+        font: fontFamily,
       }),
     ],
   });
@@ -51,8 +66,10 @@ export async function generateResumeDocx(
   resume: FinalResume,
   options: DocxExportOptions = {}
 ): Promise<Blob> {
-  const themeColor = (options.themeColor || "#1e3a8a").replace("#", "").toUpperCase();
-  const p = resume.personalInfo || { name: "求职者", email: "", phone: "", location: "" };
+  const themeColor = normalizeDocxHexColor(options.themeColor);
+  const isEn = options.lang === "en";
+  const fontFamily = isEn ? "Calibri" : "Microsoft YaHei";
+  const p = resume.personalInfo || { name: isEn ? "Candidate" : "求职者", email: "", phone: "", location: "" };
 
   const paragraphs: (Paragraph | Table)[] = [];
 
@@ -63,11 +80,11 @@ export async function generateResumeDocx(
       spacing: { before: 100, after: 60 },
       children: [
         new TextRun({
-          text: p.name || "个人简历",
+          text: p.name || (isEn ? "Resume" : "个人简历"),
           bold: true,
           size: 36, // 18pt
           color: themeColor,
-          font: "Microsoft YaHei",
+          font: fontFamily,
         }),
       ],
     })
@@ -81,11 +98,11 @@ export async function generateResumeDocx(
         spacing: { before: 0, after: 60 },
         children: [
           new TextRun({
-            text: `求职意向：${resume.jobIntent.trim()}`,
+            text: isEn ? `Target Role: ${resume.jobIntent.trim()}` : `求职意向：${resume.jobIntent.trim()}`,
             bold: true,
             size: 22, // 11pt
             color: "475569",
-            font: "Microsoft YaHei",
+            font: fontFamily,
           }),
         ],
       })
@@ -104,7 +121,7 @@ export async function generateResumeDocx(
             text: contactParts.join("  |  "),
             size: 20, // 10pt
             color: "64748B",
-            font: "Microsoft YaHei",
+            font: fontFamily,
           }),
         ],
       })
@@ -113,7 +130,7 @@ export async function generateResumeDocx(
 
   // 4. Professional Summary
   if (resume.summary?.trim()) {
-    paragraphs.push(createSectionHeader("▌ 职业摘要 PROFILE", themeColor));
+    paragraphs.push(createSectionHeader(isEn ? "▌ PROFESSIONAL SUMMARY" : "▌ 职业摘要 PROFILE", themeColor, fontFamily));
     paragraphs.push(
       new Paragraph({
         spacing: { before: 60, after: 120 },
@@ -122,7 +139,7 @@ export async function generateResumeDocx(
             text: resume.summary.trim(),
             size: 21, // 10.5pt
             color: "334155",
-            font: "Microsoft YaHei",
+            font: fontFamily,
           }),
         ],
       })
@@ -131,7 +148,7 @@ export async function generateResumeDocx(
 
   // 5. Core Skills
   if (resume.coreSkills && resume.coreSkills.length > 0) {
-    paragraphs.push(createSectionHeader("▌ 核心能力 CORE COMPETENCIES", themeColor));
+    paragraphs.push(createSectionHeader(isEn ? "▌ CORE COMPETENCIES" : "▌ 核心能力 CORE COMPETENCIES", themeColor, fontFamily));
     paragraphs.push(
       new Paragraph({
         spacing: { before: 60, after: 120 },
@@ -141,7 +158,7 @@ export async function generateResumeDocx(
             size: 21,
             color: "1E293B",
             bold: true,
-            font: "Microsoft YaHei",
+            font: fontFamily,
           }),
         ],
       })
@@ -150,7 +167,7 @@ export async function generateResumeDocx(
 
   // 6. Work Experience
   if (resume.workExperience && resume.workExperience.length > 0) {
-    paragraphs.push(createSectionHeader("▌ 工作经历 WORK EXPERIENCE", themeColor));
+    paragraphs.push(createSectionHeader(isEn ? "▌ WORK EXPERIENCE" : "▌ 工作经历 WORK EXPERIENCE", themeColor, fontFamily));
 
     for (const w of resume.workExperience) {
       // Header row: Company · Role (Left) & Period (Right)
@@ -177,7 +194,7 @@ export async function generateResumeDocx(
                         bold: true,
                         size: 22,
                         color: "0F172A",
-                        font: "Microsoft YaHei",
+                        font: fontFamily,
                       }),
                     ],
                   }),
@@ -193,7 +210,7 @@ export async function generateResumeDocx(
                         text: w.period || "",
                         size: 20,
                         color: "64748B",
-                        font: "Microsoft YaHei",
+                        font: fontFamily,
                       }),
                     ],
                   }),
@@ -217,7 +234,7 @@ export async function generateResumeDocx(
                   text: bullet,
                   size: 21,
                   color: "334155",
-                  font: "Microsoft YaHei",
+                  font: fontFamily,
                 }),
               ],
             })
@@ -232,7 +249,7 @@ export async function generateResumeDocx(
 
   // 7. Project Experience
   if (resume.projectExperience && resume.projectExperience.length > 0) {
-    paragraphs.push(createSectionHeader("▌ 项目经历 PROJECT EXPERIENCE", themeColor));
+    paragraphs.push(createSectionHeader(isEn ? "▌ PROJECT EXPERIENCE" : "▌ 项目经历 PROJECT EXPERIENCE", themeColor, fontFamily));
 
     for (const pr of resume.projectExperience) {
       const projHeaderTable = new Table({
@@ -258,7 +275,7 @@ export async function generateResumeDocx(
                         bold: true,
                         size: 22,
                         color: "0F172A",
-                        font: "Microsoft YaHei",
+                        font: fontFamily,
                       }),
                     ],
                   }),
@@ -274,7 +291,7 @@ export async function generateResumeDocx(
                         text: pr.period || "",
                         size: 20,
                         color: "64748B",
-                        font: "Microsoft YaHei",
+                        font: fontFamily,
                       }),
                     ],
                   }),
@@ -297,7 +314,7 @@ export async function generateResumeDocx(
                   text: bullet,
                   size: 21,
                   color: "334155",
-                  font: "Microsoft YaHei",
+                  font: fontFamily,
                 }),
               ],
             })
@@ -311,7 +328,7 @@ export async function generateResumeDocx(
 
   // 8. Education
   if (resume.education && (resume.education.school || resume.education.degree)) {
-    paragraphs.push(createSectionHeader("▌ 教育背景 EDUCATION", themeColor));
+    paragraphs.push(createSectionHeader(isEn ? "▌ EDUCATION" : "▌ 教育背景 EDUCATION", themeColor, fontFamily));
     const eduParts = [
       resume.education.school,
       resume.education.degree,
@@ -327,7 +344,7 @@ export async function generateResumeDocx(
             size: 21,
             bold: true,
             color: "1E293B",
-            font: "Microsoft YaHei",
+            font: fontFamily,
           }),
         ],
       })
@@ -336,7 +353,7 @@ export async function generateResumeDocx(
 
   // 9. Skills and Tools
   if (resume.skillsAndTools && resume.skillsAndTools.length > 0) {
-    paragraphs.push(createSectionHeader("▌ 技能软件 & 工具 SKILLS & TOOLS", themeColor));
+    paragraphs.push(createSectionHeader(isEn ? "▌ SKILLS & TOOLS" : "▌ 技能软件 & 工具 SKILLS & TOOLS", themeColor, fontFamily));
     paragraphs.push(
       new Paragraph({
         spacing: { before: 60, after: 120 },
@@ -345,7 +362,7 @@ export async function generateResumeDocx(
             text: resume.skillsAndTools.join("  ·  "),
             size: 21,
             color: "334155",
-            font: "Microsoft YaHei",
+            font: fontFamily,
           }),
         ],
       })

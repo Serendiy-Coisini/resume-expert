@@ -42,61 +42,72 @@ export function dataUrlToBlobUrl(dataUrl: string): string {
   }
 }
 
-export function formatResumeAsText(resume: import("@/types/resume").FinalResume): string {
+export function formatResumeAsText(
+  resume: import("@/types/resume").FinalResume,
+  lang: "zh" | "en" = "zh"
+): string {
   if (!resume) return "";
-  const p = resume.personalInfo || { name: "求职者", email: "", phone: "", location: "" };
+  const isEn = lang === "en";
+  const p = resume.personalInfo || { name: isEn ? "Candidate" : "求职者", email: "", phone: "", location: "" };
   const lines: string[] = [];
 
   lines.push(p.name || "");
-  lines.push(
-    `${p.email || ""} | ${p.phone || ""} | ${p.location || ""}`
-  );
+  const contactLine = [p.email, p.phone, p.location].filter((s) => s?.trim()).join(" | ");
+  if (contactLine) lines.push(contactLine);
   lines.push("");
-  lines.push(`求职意向：${resume.jobIntent || ""}`);
-  lines.push("");
-  lines.push("职业摘要");
+  if (resume.jobIntent?.trim()) {
+    lines.push(isEn ? `Target Role: ${resume.jobIntent}` : `求职意向：${resume.jobIntent}`);
+    lines.push("");
+  }
+  lines.push(isEn ? "PROFESSIONAL SUMMARY" : "职业摘要");
   lines.push(resume.summary || "");
   lines.push("");
-  lines.push("核心能力");
+  lines.push(isEn ? "CORE COMPETENCIES" : "核心能力");
   (resume.coreSkills || []).forEach((s) => lines.push(`• ${s}`));
   lines.push("");
-  lines.push("工作经历");
+  lines.push(isEn ? "WORK EXPERIENCE" : "工作经历");
   (resume.workExperience || []).forEach((w) => {
-    lines.push(`${w.company || ""} | ${w.role || ""} | ${w.period || ""}`);
+    lines.push([w.company, w.role, w.period].filter((s) => s?.trim()).join(" | "));
     (w.bullets || []).forEach((b) => lines.push(`  • ${b}`));
     lines.push("");
   });
-  lines.push("项目经历");
+  lines.push(isEn ? "PROJECT EXPERIENCE" : "项目经历");
   (resume.projectExperience || []).forEach((proj) => {
-    lines.push(`${proj.name || ""} | ${proj.role || ""} | ${proj.period || ""}`);
+    lines.push([proj.name, proj.role, proj.period].filter((s) => s?.trim()).join(" | "));
     (proj.bullets || []).forEach((b) => lines.push(`  • ${b}`));
     lines.push("");
   });
-  lines.push("技能工具");
+  lines.push(isEn ? "SKILLS & TOOLS" : "技能工具");
   lines.push((resume.skillsAndTools || []).join(" · "));
   lines.push("");
-  lines.push("教育背景");
-  lines.push(`${resume.education?.school || ""} | ${resume.education?.degree || ""} | ${resume.education?.period || ""}`);
+  lines.push(isEn ? "EDUCATION" : "教育背景");
+  lines.push(
+    [resume.education?.school, resume.education?.degree, resume.education?.period]
+      .filter((s) => s?.trim())
+      .join(" | ")
+  );
 
-  return lines.join("\n");
+  return lines.join("\n").trim();
 }
 
 export async function exportResumeAsWord(
   resume: import("@/types/resume").FinalResume,
   _templateId?: TemplateId,
   _customTemplateHTML?: string,
-  options?: import("./resume-templates").TemplateOptions
+  options?: import("./resume-templates").TemplateOptions,
+  lang: "zh" | "en" = "zh"
 ) {
   try {
     const { generateResumeDocx } = await import("@/lib/docx-exporter");
     const blob = await generateResumeDocx(resume, {
       themeColor: options?.themeColor,
+      lang,
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    const name = resume?.personalInfo?.name || "个人简历";
-    a.download = `${name}_精美简历.docx`;
+    const name = resume?.personalInfo?.name || (lang === "en" ? "Resume" : "个人简历");
+    a.download = lang === "en" ? `${name}_Resume.docx` : `${name}_精美简历.docx`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -219,8 +230,13 @@ export function exportResumeAsPDF(
     </script>
   `;
 
-  const contentWithPrint = sanitizePrintHTML(htmlContent.replace("</head>", `${printStyle}</head>`))
-    .replace("</body>", `${printScript}</body>`);
+  const withStyle = /<\/head>/i.test(htmlContent)
+    ? htmlContent.replace(/<\/head>/i, `${printStyle}</head>`)
+    : `${printStyle}${htmlContent}`;
+  const sanitized = sanitizePrintHTML(withStyle);
+  const contentWithPrint = /<\/body>/i.test(sanitized)
+    ? sanitized.replace(/<\/body>/i, `${printScript}</body>`)
+    : `${sanitized}${printScript}`;
 
   printWindow.document.write(contentWithPrint);
   printWindow.document.title = docTitle;

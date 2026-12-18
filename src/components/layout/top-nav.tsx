@@ -13,10 +13,11 @@ import { useAIConfigStore } from "@/store/ai-config-store";
 
 export function TopNav({ onMenuClick }: { onMenuClick?: () => void }) {
   const { aiMode, setAiMode, analysisResult, reset } = useResumeStore(useShallow((state) => ({ aiMode: state.aiMode, setAiMode: state.setAiMode, analysisResult: state.analysisResult, reset: state.reset })));
-  const { config: userAIConfig } = useAIConfigStore();
+  const { config: userAIConfig, forceMock } = useAIConfigStore();
   const [mockReason, setMockReason] = useState<string | null>(null);
 
   useEffect(() => {
+    if (forceMock) { setAiMode("mock"); setMockReason("已切换演示模式"); return; }
     if (userAIConfig?.apiKey?.trim()) {
       setAiMode("llm");
       setMockReason(null);
@@ -35,7 +36,7 @@ export function TopNav({ onMenuClick }: { onMenuClick?: () => void }) {
         }
       })
       .catch(() => setAiMode("mock"));
-  }, [setAiMode, userAIConfig]);
+  }, [setAiMode, userAIConfig, forceMock]);
 
   const handleReset = () => {
     if (window.confirm("确定要重新开始吗？当前所有输入和分析结果将被清除。")) {

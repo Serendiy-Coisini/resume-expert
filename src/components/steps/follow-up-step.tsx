@@ -44,7 +44,7 @@ export function FollowUpStep() {
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [customGeneratedIds, setCustomGeneratedIds] = useState<Set<string>>(new Set());
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   if (!effectiveResult || !effectiveResult.followUpQuestions) {
     return (
@@ -84,7 +84,6 @@ export function FollowUpStep() {
       const currentQuestion = (current.analysisResult || current.partialAnalysisResult)?.followUpQuestions?.find((item) => item.id === id);
       if (current.sessionId === startedSessionId && currentQuestion?.userAnswer === startedAnswer) {
         setFollowUpBullet(id, bullet);
-        setCustomGeneratedIds((prev) => new Set(prev).add(id));
       }
     } catch (err) {
       if (task.signal.aborted) return;
@@ -165,7 +164,7 @@ export function FollowUpStep() {
 
       <div className="mb-6 space-y-5">
         {followUpQuestions.map((q, index) => {
-          const isCustom = customGeneratedIds.has(q.id);
+          const isCustom = Boolean(q.generatedBullet.trim());
           const activeBullet = q.generatedBullet || q.presetBullet || "";
 
           return (
@@ -245,8 +244,8 @@ export function FollowUpStep() {
                         : "border border-blue-200/90 bg-gradient-to-r from-blue-50/70 via-indigo-50/30 to-white"
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <div className="flex items-center gap-1.5">
+                    <div className="flex items-center justify-between mb-1.5 gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span
                           className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                             isCustom
@@ -257,13 +256,33 @@ export function FollowUpStep() {
                           {isCustom ? "✨ 专属定制 Bullet" : "💡 AI 预设参考 Bullet（范例）"}
                         </span>
                         <span className="text-[11px] text-neutral-400">
-                          {isCustom ? "已基于您的回答精炼合成" : "系统根据目标 JD 拟定的标准写作规范"}
+                          {isCustom ? "已基于您的回答精炼合成，可直接微调文案" : "系统根据目标 JD 拟定的标准写作规范"}
                         </span>
                       </div>
+                      {isCustom && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(editingId === q.id ? null : q.id)}
+                          className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer"
+                        >
+                          {editingId === q.id ? "完成微调" : "✏️ 手动微调 Bullet"}
+                        </button>
+                      )}
                     </div>
-                    <p className="text-sm leading-relaxed font-medium text-neutral-800">
-                      {activeBullet}
-                    </p>
+                    {isCustom && editingId === q.id ? (
+                      <Textarea
+                        className="min-h-[68px] text-sm bg-white border-emerald-300 focus-visible:ring-emerald-500"
+                        value={q.generatedBullet}
+                        onChange={(e) => {
+                          setApplied(false);
+                          setFollowUpBullet(q.id, e.target.value);
+                        }}
+                      />
+                    ) : (
+                      <p className="text-sm leading-relaxed font-medium text-neutral-800">
+                        {activeBullet}
+                      </p>
+                    )}
                   </div>
                 )}
               </CardContent>

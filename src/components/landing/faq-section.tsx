@@ -32,7 +32,7 @@ export function FAQSection() {
       categoryLabel: "模型与 API",
       tag: "BYOK 模式",
       q: "如何配置 AI 大模型？需要付费购买额度吗？",
-      a: "系统采用零强制订阅的 BYOK（Bring Your Own Key）模式。在“AI 配置”中，你可以填入自己的 DeepSeek、OpenAI (GPT-4o)、Kimi (Moonshot)、阿里通义千问、智谱 AI 或自定义 OpenAI 兼容 Endpoint API Key。使用自己的 API 额度，单次简历深度分析成本仅约 0.01~0.03 元，极大降低了使用门槛与使用成本。",
+      a: "系统采用 BYOK（Bring Your Own Key）模式。在“AI 配置”中，你可以填入自己申请的大模型 API Key。真实 AI 调用使用你的服务商额度，可能另外收费；开通条件和价格以服务商官网为准。未配置 Key 时可体验 Mock 范例和简历排版功能。",
     },
     {
       id: "faq-3",
@@ -40,7 +40,7 @@ export function FAQSection() {
       categoryLabel: "隐私与安全",
       tag: "PII 本地脱敏",
       q: "系统如何保障我的个人隐私与简历数据安全？",
-      a: "我们高度重视个人隐私与信息安全：1. 系统内置 PII (Personally Identifiable Information) 隐私脱敏模块，在向 AI 接口发送请求前，会自动识别并替换姓名、手机号、电子邮箱、身份证号等敏感信息；2. 您的 API Key 及个性化设置均仅保存在您本地设备存储或指定环境变量中，绝不会被上传或转售给第三方，也不会用于公共大模型训练。",
+      a: "你可以开启 PII 脱敏并在发送前检查预览；自动识别可能遗漏信息，请手动删除不希望发送的内容。文件导入解析在本机服务中处理；使用真实 AI 时，相关简历内容和岗位描述会发送给你选择的模型服务商。选择“记住密钥”时，API Key 保存在当前浏览器，并在调用时用于服务商鉴权。请同时查看所选服务商的隐私规则。",
     },
     {
       id: "faq-5",
