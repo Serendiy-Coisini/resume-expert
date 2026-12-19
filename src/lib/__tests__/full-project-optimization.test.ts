@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test, mock } from "node:test";
-import { TEMPLATES } from "@/lib/resume-templates";
+import { TEMPLATES, getPageMarginValues, renderTemplateHTML } from "@/lib/resume-templates";
+import {
+  A4_PAPER_WIDTH_PX,
+  A4_PAPER_HEIGHT_PX,
+  buildPreviewSrcDocHTML,
+} from "@/components/shared/resume-template-view";
 import { useResumeStore, getResumeSourceKey, isCompleteAnalysisResult } from "@/store/resume-store";
 import { useLegoDesignerStore } from "@/store/lego-designer-store";
 import { useAIConfigStore, getAIHeaders } from "@/store/ai-config-store";
@@ -373,5 +378,25 @@ test("AI config setForceMock toggles mock header non-destructively without erasi
     useAIConfigStore.setState(prev);
     if (prevWindow) Object.defineProperty(globalThis, "window", prevWindow);
     else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("Live preview and PDF export share exact A4 210mmx297mm geometry and physical mm margins", () => {
+  assert.equal(A4_PAPER_WIDTH_PX, 794, "A4 width at 96 DPI must be 794px (210mm), not 900px");
+  assert.equal(A4_PAPER_HEIGHT_PX, 1123, "A4 height at 96 DPI must be 1123px (297mm), not 1273px");
+
+  for (const size of ["compact", "normal", "relaxed"] as const) {
+    const vals = getPageMarginValues(size);
+    assert.equal(vals.bodyPadding, vals.marginVal, `Screen bodyPadding must match @page marginVal for ${size}`);
+  }
+
+  const resume = createSampleCompleteResult().finalResume;
+  for (const tpl of TEMPLATES) {
+    const html = renderTemplateHTML(resume, tpl.id, undefined, { pageMargin: "normal", density: "normal" });
+    assert.match(html, /@page\s*\{\s*size:\s*A4 portrait;\s*margin:\s*8mm;/);
+    assert.match(html, /padding:\s*8mm;/);
+    const previewDoc = buildPreviewSrcDocHTML(html, tpl.id, "8mm");
+    assert.match(previewDoc, /data-preview-wysiwyg="true"/);
+    assert.match(previewDoc, /min-height:\s*0\s*!important/);
   }
 });

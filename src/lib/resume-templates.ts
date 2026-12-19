@@ -79,18 +79,21 @@ export function getPageMarginValues(pageMargin: PageMarginSize = "normal") {
     case "compact":
       return {
         marginVal: "4mm",
-        bodyPadding: "4px 10px",
+        marginMm: 4,
+        bodyPadding: "4mm",
       };
     case "relaxed":
       return {
         marginVal: "12mm",
-        bodyPadding: "12px 20px",
+        marginMm: 12,
+        bodyPadding: "12mm",
       };
     case "normal":
     default:
       return {
         marginVal: "8mm",
-        bodyPadding: "6px 14px",
+        marginMm: 8,
+        bodyPadding: "8mm",
       };
   }
 }
@@ -1059,9 +1062,9 @@ function renderTemplateHTMLInternal(
       <style>
         @page { size: A4 portrait; margin: ${marginVal}; }
         * { box-sizing: border-box; }
-        html, body { height: auto; min-height: 100%; margin: 0; padding: 0; background: #fff; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: ${fontVal}; line-height: ${lhVal}; color: #334155; word-break: break-word; overflow-wrap: break-word; }
-        .container { display: table; width: 100%; height: auto; min-height: 100%; table-layout: fixed; }
+        html, body { height: auto; margin: 0; background: #fff; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: ${fontVal}; line-height: ${lhVal}; color: #334155; padding: ${bodyPadding}; word-break: break-word; overflow-wrap: break-word; }
+        .container { display: table; width: 100%; height: auto; table-layout: fixed; }
         .sidebar { display: table-cell; width: 30%; background: #f8fafc; border-right: 1px solid #e2e8f0; padding: 12px 10px; vertical-align: top; }
         .main { display: table-cell; width: 70%; padding: 12px 14px; vertical-align: top; }
         .name { font-size: 20px; font-weight: 700; color: #0f172a; margin: 0 0 3px 0; }
@@ -1151,7 +1154,6 @@ export const DEFAULT_CUSTOM_TEMPLATE_HTML = `<!DOCTYPE html>
   <meta charset="utf-8">
   <title>{{姓名}} - 1.3 简历双栏自定义模板</title>
   <style>
-    @page { size: A4; margin: 0; }
     * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
